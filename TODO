@@ -125,3 +125,9 @@ Other
 - DONE: the frontend reads GET /api/medications (MedicationService, fetched once and cached)
   for the Medication page's dropdown and the chart colours; nothing medication-specific is hardcoded
   in the frontend any more.
+- DONE: "Medication details" page (last page, pageName details, medication-details-page ->
+  MedicationService -> GET /api/medications). Read-only for now: name, dosing interval,
+  half-life (hours and days), bioavailability (%), Tmax (hours) and chart colour (swatch +
+  hex), for the medication chosen from a dropdown. Shares the ?medication= parameter with the
+  Medication and Current vial pages, defaulting to the first in display order. No API changes;
+  display order is not shown (it only orders the dropdown).

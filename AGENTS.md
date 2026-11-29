@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Guidance for working in this repo. Architecture and deployment are documented in
 `README.md` — this file focuses on how to build/test/run and the conventions and

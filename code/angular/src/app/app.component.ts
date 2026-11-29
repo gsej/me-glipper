@@ -15,6 +15,7 @@ import { PiComponent } from './components/pi/pi.component';
 import { UpdateBannerComponent } from './components/update-banner/update-banner.component';
 import { OverviewPageComponent } from './components/overview-page/overview-page.component';
 import { MedicationPageComponent } from './components/medication-page/medication-page.component';
+import { MedicationDetailsPageComponent } from './components/medication-details-page/medication-details-page.component';
 import { HistoryPageComponent } from './components/history-page/history-page.component';
 import { VialPageComponent } from './components/vial-page/vial-page.component';
 
@@ -24,6 +25,7 @@ import { VialPageComponent } from './components/vial-page/vial-page.component';
     ReactiveFormsModule,
     OverviewPageComponent,
     MedicationPageComponent,
+    MedicationDetailsPageComponent,
     HistoryPageComponent,
     VialPageComponent,
     PiComponent,
@@ -39,7 +41,7 @@ export class AppComponent implements AfterViewInit {
   public apiGitHash: string = '…';
 
   currentPage: number = 0;
-  totalPages: number = 4;
+  totalPages: number = 5;
   startX: number = 0;
 
   // True when the current touch began inside an element marked [data-no-page-swipe] (e.g. a
@@ -49,7 +51,7 @@ export class AppComponent implements AfterViewInit {
 
   isInitialLoad: boolean = true;
 
-  pageNames: string[] = ['overview', 'medication', 'history', 'vial'];
+  pageNames: string[] = ['overview', 'medication', 'history', 'vial', 'details'];
 
   @ViewChild('pagesContainer') pagesContainer!: ElementRef;
 
