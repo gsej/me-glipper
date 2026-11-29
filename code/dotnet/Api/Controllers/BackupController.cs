@@ -14,17 +14,20 @@ public class BackupController : ControllerBase
     private readonly DoseRepository _doseRepository;
     private readonly MedicationRepository _medicationRepository;
     private readonly VialRepository _vialRepository;
+    private readonly UserMedicationRepository _userMedicationRepository;
 
     public BackupController(
         UserRepository userRepository,
         DoseRepository doseRepository,
         MedicationRepository medicationRepository,
-        VialRepository vialRepository)
+        VialRepository vialRepository,
+        UserMedicationRepository userMedicationRepository)
     {
         _userRepository = userRepository;
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
         _vialRepository = vialRepository;
+        _userMedicationRepository = userMedicationRepository;
     }
 
     [HttpGet]
@@ -47,33 +50,43 @@ public class BackupController : ControllerBase
         var vials = (await _vialRepository.GetAllAsync())
             .Select(VialsController.ToRecord);
 
-        return new Backup(users, doseRecords, vials);
+        var userMedications = (await _userMedicationRepository.GetAllAsync())
+            .Select(entity => new UserMedicationRecord(
+                entity.UserId, entity.MedicationName, entity.DosingIntervalDays));
+
+        return new Backup(users, doseRecords, vials, userMedications);
     }
 
     [HttpPost("restore")]
     public async Task<IActionResult> Restore([FromBody] Backup? backup)
     {
-        // A restore is a full snapshot, so users and doses are required. Vials are optional so
-        // backups taken before vials existed still restore (with no vials).
+        // A restore is a full snapshot, so users and doses are required. Vials and medication
+        // settings are optional so backups taken before they existed still restore (with none).
         if (backup?.Users == null || backup.DoseRecords == null)
             return BadRequest("No records provided");
 
         var vials = backup.Vials ?? [];
+        var userMedications = backup.UserMedications ?? [];
 
-        // Backups name each dose's and vial's medication; resolve the names to ids before
+        // Backups name each dose's, vial's and setting's medication; resolve the names to ids before
         // wiping anything, so a backup with an unknown medication leaves the database untouched.
         var medicationIds = (await _medicationRepository.GetAllAsync())
             .ToDictionary(m => m.Name, m => m.MedicationId, StringComparer.OrdinalIgnoreCase);
         var unknown = backup.DoseRecords
             .Select(d => d.MedicationName)
             .Concat(vials.Select(v => v.MedicationName))
+            .Concat(userMedications.Select(s => s.MedicationName))
             .Where(name => !medicationIds.ContainsKey(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (unknown.Count > 0)
             return BadRequest($"Unknown medication(s): {string.Join(", ", unknown)}.");
 
-        // Wipe everything, then re-insert users before doses and vials.
+        // Wipe everything, then re-insert users before their dependent records.
+        foreach (var entity in await _userMedicationRepository.GetAllAsync())
+        {
+            await _userMedicationRepository.HardDeleteAsync(entity);
+        }
         foreach (var entity in await _vialRepository.GetAllAsync())
         {
             await _vialRepository.HardDeleteAsync(entity);
@@ -111,6 +124,13 @@ public class BackupController : ControllerBase
                 vial.InitialAmountMg,
                 vial.InitialVolumeMl,
                 vial.StartedOn));
+        }
+        foreach (var setting in userMedications)
+        {
+            await _userMedicationRepository.UpsertAsync(new UserMedicationEntity(
+                setting.UserId,
+                medicationIds[setting.MedicationName],
+                setting.DosingIntervalDays));
         }
 
         return Ok();

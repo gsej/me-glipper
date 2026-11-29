@@ -156,6 +156,66 @@ public class BackupApiTests : IDisposable
     }
 
     [Fact]
+    public async Task BackupThenRestore_RoundTripsUserMedicationSettingsIncludingNull()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        await alice.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+        await bob.PutAsJsonAsync(
+            "/api/medications/Tirzepatide/dosing-interval", new UpdateDosingIntervalRequest(null));
+        var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.UserMedications.Should().HaveCount(2);
+
+        await alice.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(14));
+        var restore = await alice.PostAsJsonAsync("/api/backup/restore", backup);
+
+        restore.StatusCode.Should().Be(HttpStatusCode.OK);
+        var restored = await alice.GetFromJsonAsync<Backup>("/api/backup");
+        restored!.UserMedications.Should().BeEquivalentTo(backup.UserMedications);
+        restored.UserMedications.Should().Contain(s =>
+            s.UserId == ApiTestFactory.BobUserId && s.DosingIntervalDays == null);
+    }
+
+    [Fact]
+    public async Task Restore_OfABackupWithoutUserMedications_SucceedsAndLeavesNoSettings()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+
+        var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) },
+            Array.Empty<DoseRecord>()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.UserMedications.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Restore_WithASettingForAnUnknownMedication_ReturnsBadRequestAndKeepsTheExistingData()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+
+        var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) },
+            Array.Empty<DoseRecord>(),
+            UserMedications: new[]
+            {
+                new UserMedicationRecord(ApiTestFactory.AliceUserId, "Ozempic", 10),
+            }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Ozempic");
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.UserMedications.Should().ContainSingle(s => s.MedicationName == "Semaglutide");
+    }
+
+    [Fact]
     public async Task Restore_OfABackupWithoutVials_SucceedsAndLeavesNoVials()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);

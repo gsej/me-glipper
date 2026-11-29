@@ -80,6 +80,13 @@ public class Program
             return new DataAccess.VialRepository(connectionString!);
         });
 
+        builder.Services.AddScoped<DataAccess.UserMedicationRepository>(sp =>
+        {
+            var configuration = sp.GetRequiredService<IConfiguration>();
+            var connectionString = configuration["SqliteConnectionString"];
+            return new DataAccess.UserMedicationRepository(connectionString!);
+        });
+
         var app = builder.Build();
 
         // Bring the database schema up to date before serving any requests.

@@ -88,9 +88,8 @@ Not a classic report. It should show, per medication:
   The Add dose (page-1, dose-input), Estimated Levels (page-3, drug-levels) and Charts (page-4)
   pages are gone, as is GET /api/levels (the series and next-doses endpoints remain).
 - NEXT STEPS:
-  - Make the dosing intervals user-alterable (stored per user, not hardcoded).
   - Settings page: a proper settings page to replace the π modal (API key, version info, and
-    future per-user settings such as the dosing intervals).
+    other future per-user settings).
   - Proper authentication: replace the per-user API keys (typed in and kept in localStorage)
     with real sign-in.
   - Vial management / calculation page: track vials and calculate doses from them.
@@ -121,13 +120,19 @@ Other
   to medications by MedicationId (0003, foreign key); the API and backups still use names, and
   unknown names are rejected. DrugPresets / DosingSchedules are gone (NextDoseRules keeps the
   next-dose rules). GET /api/medications. Sources for the values: docs/medications.md.
-  Not editable from the app. Dose unit is fixed to mg.
+  The shared reference values are not editable from the app. Dose unit is fixed to mg.
 - DONE: the frontend reads GET /api/medications (MedicationService, fetched once and cached)
   for the Medication page's dropdown and the chart colours; nothing medication-specific is hardcoded
   in the frontend any more.
 - DONE: "Medication details" page (last page, pageName details, medication-details-page ->
-  MedicationService -> GET /api/medications). Read-only for now: name, dosing interval,
-  half-life (hours and days), bioavailability (%), Tmax (hours) and chart colour (swatch +
-  hex), for the medication chosen from a dropdown. Shares the ?medication= parameter with the
-  Medication and Current vial pages, defaulting to the first in display order. No API changes;
-  display order is not shown (it only orders the dropdown).
+  MedicationService -> GET /api/medications): name, default dosing interval, half-life (hours
+  and days), bioavailability (%), Tmax (hours) and chart colour (swatch + hex), for the
+  medication chosen from a dropdown. Shares the ?medication= parameter with the Medication and
+  Current vial pages, defaulting to the first in display order. Display order is not shown (it
+  only orders the dropdown).
+- DONE: user dosing interval overrides (migration 0005, UserMedications keyed by user and
+  medication). GET /api/medications includes the nullable override; PUT
+  /api/medications/{medicationName}/dosing-interval saves a positive whole number of days or
+  null. The details page has Save and Use default buttons. Next-dose calculations use override
+  ?? default and refresh after a change. Settings round-trip through the optional
+  userMedications backup section, including explicit nulls.

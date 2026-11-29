@@ -1,9 +1,15 @@
-import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  ChangeDetectionStrategy,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LevelsService, NextDose } from '../../services/levels.service';
 import { DoseService } from '../../services/dose.service';
+import { MedicationService } from '../../services/medication.service';
 
 @Component({
   selector: 'app-next-doses',
@@ -15,6 +21,7 @@ import { DoseService } from '../../services/dose.service';
 export class NextDosesComponent implements OnInit {
   private readonly levelsService = inject(LevelsService);
   private readonly doseService = inject(DoseService);
+  private readonly medicationService = inject(MedicationService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -23,8 +30,13 @@ export class NextDosesComponent implements OnInit {
   error: string | null = null;
 
   constructor() {
-    // Reload whenever a dose is added or deleted elsewhere in the app.
-    this.doseService.dosesChanged$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+    // Reload whenever a dose or the user's dosing interval changes elsewhere in the app.
+    this.doseService.dosesChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
+    this.medicationService.dosingIntervalsChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
   }
 
   ngOnInit(): void {
@@ -38,7 +50,8 @@ export class NextDosesComponent implements OnInit {
       next: (response) => {
         // Soonest due first (most overdue at the top); same-day doses by time of day.
         this.nextDoses = [...response.nextDoses].sort(
-          (a, b) => new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime(),
+          (a, b) =>
+            new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime(),
         );
         this.isLoading = false;
       },
@@ -94,7 +107,11 @@ export class NextDosesComponent implements OnInit {
     const due = new Date(nextDose.nextDueAt);
     const today = new Date();
     const dueDay = Date.UTC(due.getFullYear(), due.getMonth(), due.getDate());
-    const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    const todayDay = Date.UTC(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate(),
+    );
     return Math.round((dueDay - todayDay) / (24 * 60 * 60 * 1000));
   }
 }

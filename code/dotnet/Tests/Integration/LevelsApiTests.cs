@@ -140,6 +140,35 @@ public class LevelsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task NextDoses_UsesTheUsersOverrideAndCanReturnToTheDefault()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        var latest = DateTime.UtcNow.AddDays(-2);
+        await alice.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(latest, "Semaglutide", 1.0m));
+        await bob.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(latest, "Semaglutide", 1.0m));
+        await alice.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+
+        var aliceResponse = await alice.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
+        var bobResponse = await bob.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
+
+        var overridden = aliceResponse!.NextDoses.Should().ContainSingle().Subject;
+        overridden.IntervalDays.Should().Be(10);
+        overridden.NextDueAt.Should().BeCloseTo(latest.AddDays(10), TimeSpan.FromMilliseconds(1));
+        var unaffected = bobResponse!.NextDoses.Should().ContainSingle().Subject;
+        unaffected.IntervalDays.Should().Be(7);
+        unaffected.NextDueAt.Should().BeCloseTo(latest.AddDays(7), TimeSpan.FromMilliseconds(1));
+
+        await alice.PutAsJsonAsync(
+            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(null));
+        var restored = await alice.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
+        restored!.NextDoses.Should().ContainSingle().Which.IntervalDays.Should().Be(7);
+    }
+
+    [Fact]
     public async Task NextDoses_LeavesOutMedicationsNoLongerBeingTaken()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);

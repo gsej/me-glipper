@@ -23,15 +23,18 @@ public class LevelsController : ControllerBase
 
     private readonly DoseRepository _doseRepository;
     private readonly MedicationRepository _medicationRepository;
+    private readonly UserMedicationRepository _userMedicationRepository;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public LevelsController(
         DoseRepository doseRepository,
         MedicationRepository medicationRepository,
+        UserMedicationRepository userMedicationRepository,
         IHttpContextAccessor httpContextAccessor)
     {
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
+        _userMedicationRepository = userMedicationRepository;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -69,6 +72,8 @@ public class LevelsController : ControllerBase
         var userId = (string)_httpContextAccessor.HttpContext!.Items[ApiKeyAuthFilter.UserIdKeyname]!;
         var entities = await _doseRepository.GetAllAsync(userId);
         var medications = await _medicationRepository.GetAllAsync();
+        var settings = (await _userMedicationRepository.GetAllAsync(userId))
+            .ToDictionary(s => s.MedicationId);
         var now = DateTime.UtcNow;
 
         var nextDoses = new List<NextDose>();
@@ -80,13 +85,16 @@ public class LevelsController : ControllerBase
             if (last is null)
                 continue;
 
-            var nextDueAt = NextDoseRules.NextDueAt(last.TakenAt, medication.DefaultDosingIntervalDays);
+            var intervalDays = settings.TryGetValue(medication.MedicationId, out var setting)
+                ? (double?)setting.DosingIntervalDays ?? medication.DefaultDosingIntervalDays
+                : medication.DefaultDosingIntervalDays;
+            var nextDueAt = NextDoseRules.NextDueAt(last.TakenAt, intervalDays);
             if (!NextDoseRules.IsCurrent(nextDueAt, now))
                 continue;
 
             nextDoses.Add(new NextDose(
                 medication.Name,
-                medication.DefaultDosingIntervalDays,
+                intervalDays,
                 last.TakenAt,
                 (double)last.DoseAmountMg,
                 nextDueAt));

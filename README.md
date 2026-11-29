@@ -16,9 +16,10 @@ The app has five pages, swiped between:
   deleted.
 - **Current vial** — the user's vial of the selected medication (amount, liquid, start date
   and age), plus a dose calculator.
-- **Medication details** — the same medication selection, shown read-only: its name, dosing
+- **Medication details** — the same medication selection, showing its name, default dosing
   interval and the pharmacokinetic values (half-life, bioavailability, Tmax) from the
-  Medications table, plus its chart colour.
+  Medications table, plus its chart colour. The user can save a positive whole-day dosing
+  interval override or return to the default.
 
 Ongoing work and known issues are tracked in `TODO`.
 

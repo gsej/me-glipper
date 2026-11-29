@@ -9,6 +9,7 @@ import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LevelsService, NextDose } from '../../services/levels.service';
 import { DoseService } from '../../services/dose.service';
+import { MedicationService } from '../../services/medication.service';
 
 /**
  * The next-dose card for one medication, on the Medication page. Started as a copy of the
@@ -24,6 +25,7 @@ import { DoseService } from '../../services/dose.service';
 export class MedicationNextDoseComponent implements OnInit {
   private readonly levelsService = inject(LevelsService);
   private readonly doseService = inject(DoseService);
+  private readonly medicationService = inject(MedicationService);
 
   @Input() medicationName = '';
 
@@ -32,8 +34,13 @@ export class MedicationNextDoseComponent implements OnInit {
   error: string | null = null;
 
   constructor() {
-    // Reload whenever a dose is added or deleted elsewhere in the app.
-    this.doseService.dosesChanged$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+    // Reload whenever a dose or the user's dosing interval changes elsewhere in the app.
+    this.doseService.dosesChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
+    this.medicationService.dosingIntervalsChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
   }
 
   ngOnInit(): void {
@@ -44,7 +51,8 @@ export class MedicationNextDoseComponent implements OnInit {
   get nextDose(): NextDose | null {
     return (
       this.nextDoses.find(
-        (d) => d.medicationName.toLowerCase() === this.medicationName.toLowerCase(),
+        (d) =>
+          d.medicationName.toLowerCase() === this.medicationName.toLowerCase(),
       ) ?? null
     );
   }
@@ -100,7 +108,11 @@ export class MedicationNextDoseComponent implements OnInit {
     const due = new Date(nextDose.nextDueAt);
     const today = new Date();
     const dueDay = Date.UTC(due.getFullYear(), due.getMonth(), due.getDate());
-    const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    const todayDay = Date.UTC(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate(),
+    );
     return Math.round((dueDay - todayDay) / (24 * 60 * 60 * 1000));
   }
 }
