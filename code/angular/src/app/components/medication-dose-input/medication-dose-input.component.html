@@ -38,6 +38,11 @@
         min="0"
         inputmode="decimal"
       />
+      @if (drawText) {
+        <div class="text-sm text-gray-600 mt-1 text-center">
+          Draw <span class="font-semibold text-gray-900">{{ drawText }}</span> from current vial
+        </div>
+      }
     </div>
 
     <!-- Notes (optional) -->

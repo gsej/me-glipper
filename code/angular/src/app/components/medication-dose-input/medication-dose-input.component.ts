@@ -5,6 +5,7 @@ import {
   OnChanges,
   SimpleChanges,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormBuilder,
   FormGroup,
@@ -14,11 +15,13 @@ import {
 import { CommonModule } from '@angular/common';
 import { DoseService } from '../../services/dose.service';
 import { LevelsService } from '../../services/levels.service';
+import { Vial, VialService, drawMl, drawUnits } from '../../services/vial.service';
 
 /**
  * The Add dose form for one medication, on the Medication page: the medication is fixed (no
  * dropdown). This is the only place doses are added.
- * The dose amount defaults to the medication's last dose amount, when it has one.
+ * The dose amount defaults to the medication's last dose amount, when it has one. If the
+ * medication has a vial saved, the volume to draw for the entered dose is shown too.
  */
 @Component({
   selector: 'app-medication-dose-input',
@@ -37,10 +40,14 @@ export class MedicationDoseInputComponent implements OnChanges {
   showNote = false;
   private successTimer: any;
 
+  /** The selected medication's saved vial, or null if it has none (or it couldn't be loaded). */
+  vial: Vial | null = null;
+
   constructor(
     private fb: FormBuilder,
     private doseService: DoseService,
     private levelsService: LevelsService,
+    private vialService: VialService,
   ) {
     const now = new Date();
     this.doseForm = this.fb.group({
@@ -49,12 +56,56 @@ export class MedicationDoseInputComponent implements OnChanges {
       doseAmountMg: ['', [Validators.required, Validators.min(0)]],
       notes: ['', [Validators.maxLength(200)]],
     });
+    // Pick up a vial saved on the Vial page (all pages stay loaded).
+    this.vialService.vialsChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.loadVial());
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['medicationName']) {
       this.prefillLastAmount();
+      this.loadVial();
     }
+  }
+
+  /** The ml to draw from the vial for the entered dose, or null without a vial or a dose. */
+  get drawMl(): number | null {
+    if (!this.vial) {
+      return null;
+    }
+    const value = this.doseForm.get('doseAmountMg')!.value;
+    return drawMl(this.vial, value === '' || value == null ? null : Number(value));
+  }
+
+  /** e.g. "0.25 ml (25 units)", or null when there's nothing to draw. */
+  get drawText(): string | null {
+    const ml = this.drawMl;
+    return ml === null
+      ? null
+      : `${ml.toFixed(2)} ml (${Number(drawUnits(ml).toFixed(1))} units)`;
+  }
+
+  /** Load the selected medication's vial; on failure just show no volume. */
+  private loadVial(): void {
+    const medicationName = this.medicationName;
+    this.vial = null;
+    if (!medicationName) {
+      return;
+    }
+    this.vialService.getVials().subscribe({
+      next: (vials) => {
+        // Ignore a stale response (medication changed since).
+        if (this.medicationName !== medicationName) {
+          return;
+        }
+        this.vial =
+          vials.find(
+            (v) => v.medicationName.toLowerCase() === medicationName.toLowerCase(),
+          ) ?? null;
+      },
+      error: (error) => console.error('Error fetching vials:', error),
+    });
   }
 
   /**

@@ -1,9 +1,11 @@
 import { Component, ChangeDetectionStrategy, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Vial } from '../../services/vial.service';
-
-// U-100 insulin syringes: 100 units = 1 ml.
-const UNITS_PER_ML = 100;
+import {
+  Vial,
+  drawMl,
+  drawUnits,
+  vialConcentrationMgPerMl,
+} from '../../services/vial.service';
 
 /**
  * Works out how much to draw from a vial for a dose: ml = dose mg / (vial mg / vial ml), also
@@ -40,18 +42,16 @@ export class VialDoseCalculatorComponent implements OnChanges {
 
   /** The vial's concentration in mg/ml, or null without a vial. */
   get concentrationMgPerMl(): number | null {
-    return this.vial ? this.vial.initialAmountMg / this.vial.initialVolumeMl : null;
+    return this.vial ? vialConcentrationMgPerMl(this.vial) : null;
   }
 
   /** The ml to draw for the dose, or null without a vial or a positive dose. */
   get drawMl(): number | null {
-    const concentration = this.concentrationMgPerMl;
-    const dose = this.doseMg;
-    return concentration && dose != null && dose > 0 ? dose / concentration : null;
+    return this.vial ? drawMl(this.vial, this.doseMg) : null;
   }
 
   get drawUnits(): number | null {
-    return this.drawMl === null ? null : this.drawMl * UNITS_PER_ML;
+    return this.drawMl === null ? null : drawUnits(this.drawMl);
   }
 
   /** A number to at most the given decimal places, without trailing zeros (5, 2.5, 3.333). */
