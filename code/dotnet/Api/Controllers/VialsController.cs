@@ -71,7 +71,10 @@ public class VialsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ToRecord(entity));
     }
 
-    /// <summary>Corrects a vial's contents and start date. Finished vials can be corrected too.</summary>
+    /// <summary>
+    /// Corrects a vial's contents, start date and remaining amount (e.g. after a spillage).
+    /// Finished vials can be corrected too.
+    /// </summary>
     [HttpPut("{vialId:guid}")]
     public async Task<IActionResult> Update(Guid vialId, [FromBody] UpdateVialRequest request)
     {
@@ -88,6 +91,7 @@ public class VialsController : ControllerBase
         entity.InitialAmountMg = request.InitialAmountMg;
         entity.InitialVolumeMl = request.InitialVolumeMl;
         entity.StartedOn = request.StartedOn!.Value;
+        entity.RemainingMg = request.RemainingMg!.Value;
         await _vialRepository.UpdateAsync(entity);
         return NoContent();
     }
@@ -119,5 +123,5 @@ public class VialsController : ControllerBase
 
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
-        entity.StartedOn, entity.FinishedOn);
+        entity.StartedOn, entity.FinishedOn, entity.RemainingMg);
 }

@@ -23,7 +23,7 @@ public class VialsApiTests : IDisposable
         {
             await client.GetAsync("/api/vials"),
             await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Semaglutide", 5m, 2m, Started)),
-            await client.PutAsJsonAsync($"/api/vials/{id}", new UpdateVialRequest(5m, 2m, Started)),
+            await client.PutAsJsonAsync($"/api/vials/{id}", new UpdateVialRequest(5m, 2m, Started, 5m)),
             await client.PostAsJsonAsync($"/api/vials/{id}/finish", new FinishVialRequest(Finished)),
         };
 
@@ -158,7 +158,7 @@ public class VialsApiTests : IDisposable
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var vial = await StartAsync(client, "Semaglutide", 5m);
 
-        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(10m, 3m, new DateOnly(2025, 4, 1)));
+        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(10m, 3m, new DateOnly(2025, 4, 1), 4m));
 
         put.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var updated = (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single();
@@ -166,6 +166,116 @@ public class VialsApiTests : IDisposable
         updated.InitialAmountMg.Should().Be(10m);
         updated.InitialVolumeMl.Should().Be(3m);
         updated.StartedOn.Should().Be(new DateOnly(2025, 4, 1));
+        updated.RemainingMg.Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task Start_ANewVialIsFull()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+
+        vial.RemainingMg.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task Update_CorrectingTheContents_LeavesTheRemainingAmountAsSent()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+
+        // The remaining amount (4 mg) is sent back unchanged while the initial amount is corrected.
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(10m, 2m, Started, 4m));
+
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task Update_WithANegativeOrMissingRemainingAmount_ReturnsBadRequest()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+
+        var negative = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, -1m));
+        var missing = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new { initialAmountMg = 5m, initialVolumeMl = 2m, startedOn = Started });
+
+        negative.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task SavingADose_DrawsItFromTheActiveVial()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1.25m));
+        await client.PostAsJsonAsync("/api/dose", DoseOf("semaglutide", 0.5m));
+
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(3.25m);
+        var doses = await client.GetFromJsonAsync<DosesCollection>("/api/doses");
+        doses!.DoseRecords.Should().HaveCount(2).And.OnlyContain(d => d.VialId == vial.VialId);
+    }
+
+    [Fact]
+    public async Task SavingADose_CanTakeTheRemainingAmountBelowZero()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await StartAsync(client, "Semaglutide", 1m);
+
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1.5m));
+
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(-0.5m);
+    }
+
+    [Fact]
+    public async Task SavingADose_WithNoActiveVial_LinksNoVial_AndLeavesOtherVialsAlone()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var finished = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(Finished));
+        await StartAsync(client, "Tirzepatide", 10m);
+
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+
+        var doses = await client.GetFromJsonAsync<DosesCollection>("/api/doses");
+        doses!.DoseRecords.Should().ContainSingle().Which.VialId.Should().BeNull();
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Vials.Should().Contain(v => v.VialId == finished.VialId && v.RemainingMg == 5m);
+        backup.Vials.Should().Contain(v => v.MedicationName == "Tirzepatide" && v.RemainingMg == 10m);
+    }
+
+    [Fact]
+    public async Task DeletingADose_PutsItBackIntoTheVial_WhileTheVialIsActive()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+        var dose = (await client.GetFromJsonAsync<DosesCollection>("/api/doses"))!.DoseRecords.Single();
+
+        await client.DeleteAsync($"/api/dose/{dose.DoseId}");
+        // Deleting it again changes nothing: the dose is already gone.
+        await client.DeleteAsync($"/api/dose/{dose.DoseId}");
+
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task DeletingADose_FromAFinishedVial_LeavesThatVialAsItIs()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+        var dose = (await client.GetFromJsonAsync<DosesCollection>("/api/doses"))!.DoseRecords.Single();
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+
+        await client.DeleteAsync($"/api/dose/{dose.DoseId}");
+
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Vials.Should().ContainSingle().Which.RemainingMg.Should().Be(4m);
     }
 
     [Fact]
@@ -175,7 +285,7 @@ public class VialsApiTests : IDisposable
         var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
         var vial = await StartAsync(alice, "Semaglutide", 5m);
 
-        var put = await bob.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(10m, 3m, Started));
+        var put = await bob.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(10m, 3m, Started, 3m));
 
         put.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await alice.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().InitialAmountMg.Should().Be(5m);
@@ -187,7 +297,7 @@ public class VialsApiTests : IDisposable
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var vial = await StartAsync(client, "Semaglutide", 5m);
 
-        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(0m, 3m, Started));
+        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(0m, 3m, Started, 3m));
 
         put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -264,6 +374,9 @@ public class VialsApiTests : IDisposable
         finish.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await alice.GetFromJsonAsync<List<VialRecord>>("/api/vials")).Should().ContainSingle();
     }
+
+    private static CreateDoseRequest DoseOf(string medicationName, decimal amountMg) =>
+        new(new DateTime(2025, 4, 1, 8, 0, 0, DateTimeKind.Utc), medicationName, amountMg);
 
     private static async Task<VialRecord> StartAsync(HttpClient client, string medicationName, decimal amountMg)
     {

@@ -18,7 +18,7 @@ X-Api-Key: apikey
 GET {{baseUrl}}/vials
 X-Api-Key: apikey
 
-### correct a vial's contents and start date
+### correct a vial's contents, start date and remaining amount (e.g. after a spillage)
 PUT {{baseUrl}}/vials/{{start.response.body.vialId}}
 Content-Type: application/json
 X-Api-Key: apikey
@@ -26,7 +26,8 @@ X-Api-Key: apikey
 {
     "initialAmountMg": 10,
     "initialVolumeMl": 2.5,
-    "startedOn": "2025-03-14"
+    "startedOn": "2025-03-14",
+    "remainingMg": 7.5
 }
 
 ### mark a vial finished

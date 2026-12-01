@@ -13,7 +13,7 @@ public class VialRepository
     // Joins Medications so each vial comes back with its medication's name.
     private const string SelectVials =
         "SELECT v.VialId, v.UserId, v.MedicationId, m.Name, v.InitialAmountMg, v.InitialVolumeMl, v.StartedOn, " +
-        "v.FinishedOn FROM Vials v JOIN Medications m ON m.MedicationId = v.MedicationId";
+        "v.FinishedOn, v.RemainingMg FROM Vials v JOIN Medications m ON m.MedicationId = v.MedicationId";
 
     // StartedOn and FinishedOn are calendar dates, stored without a time or timezone.
     private const string DateFormat = "yyyy-MM-dd";
@@ -69,8 +69,8 @@ public class VialRepository
         await connection.OpenAsync();
         var command = connection.CreateCommand();
         command.CommandText =
-            "INSERT INTO Vials (VialId, UserId, MedicationId, InitialAmountMg, InitialVolumeMl, StartedOn, FinishedOn) " +
-            "VALUES ($vialId, $userId, $medicationId, $initialAmountMg, $initialVolumeMl, $startedOn, $finishedOn)";
+            "INSERT INTO Vials (VialId, UserId, MedicationId, InitialAmountMg, InitialVolumeMl, StartedOn, FinishedOn, RemainingMg) " +
+            "VALUES ($vialId, $userId, $medicationId, $initialAmountMg, $initialVolumeMl, $startedOn, $finishedOn, $remainingMg)";
         command.Parameters.AddWithValue("$vialId", entity.VialId.ToString());
         command.Parameters.AddWithValue("$userId", entity.UserId);
         command.Parameters.AddWithValue("$medicationId", entity.MedicationId);
@@ -78,10 +78,14 @@ public class VialRepository
         command.Parameters.AddWithValue("$initialVolumeMl", FormatDecimal(entity.InitialVolumeMl));
         command.Parameters.AddWithValue("$startedOn", FormatDate(entity.StartedOn));
         command.Parameters.AddWithValue("$finishedOn", entity.FinishedOn is { } finishedOn ? FormatDate(finishedOn) : DBNull.Value);
+        command.Parameters.AddWithValue("$remainingMg", FormatDecimal(entity.RemainingMg));
         await command.ExecuteNonQueryAsync();
     }
 
-    /// <summary>Corrects a vial's contents and start date (its medication and user don't change).</summary>
+    /// <summary>
+    /// Corrects a vial's contents, start date and remaining amount (its medication and user don't
+    /// change).
+    /// </summary>
     public async Task UpdateAsync(VialEntity entity)
     {
         using var connection = new SqliteConnection(_connectionString);
@@ -89,11 +93,12 @@ public class VialRepository
         var command = connection.CreateCommand();
         command.CommandText =
             "UPDATE Vials SET InitialAmountMg = $initialAmountMg, InitialVolumeMl = $initialVolumeMl, " +
-            "StartedOn = $startedOn WHERE VialId = $vialId";
+            "StartedOn = $startedOn, RemainingMg = $remainingMg WHERE VialId = $vialId";
         command.Parameters.AddWithValue("$vialId", entity.VialId.ToString());
         command.Parameters.AddWithValue("$initialAmountMg", FormatDecimal(entity.InitialAmountMg));
         command.Parameters.AddWithValue("$initialVolumeMl", FormatDecimal(entity.InitialVolumeMl));
         command.Parameters.AddWithValue("$startedOn", FormatDate(entity.StartedOn));
+        command.Parameters.AddWithValue("$remainingMg", FormatDecimal(entity.RemainingMg));
         await command.ExecuteNonQueryAsync();
     }
 
@@ -143,7 +148,8 @@ public class VialRepository
                 decimal.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
                 decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
                 ParseDate(reader.GetString(6)),
-                reader.IsDBNull(7) ? null : ParseDate(reader.GetString(7)))
+                reader.IsDBNull(7) ? null : ParseDate(reader.GetString(7)),
+                decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture))
             {
                 MedicationName = reader.GetString(3),
             });

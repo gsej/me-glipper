@@ -27,7 +27,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0003_DosesReferenceMedicationsById",
             "Api.Migrations.0004_AddVials",
             "Api.Migrations.0005_AddUserMedications",
-            "Api.Migrations.0006_VialHistory");
+            "Api.Migrations.0006_VialHistory",
+            "Api.Migrations.0007_VialRemainingAndDoseVial");
     }
 
     [Fact]
@@ -106,6 +107,40 @@ public class DatabaseMigratorTests : IDisposable
         secondActive.Should().Throw<SqliteException>();
     }
 
+    [Fact]
+    public void Migrate_0007_FillsEachVialsRemainingAmount_AndLeavesExistingDosesWithoutAVial()
+    {
+        // Bring a database to the schema before 0007: migrate fully, then remove what 0007 added
+        // (Doses is rebuilt as 0003 left it, since a referencing column can't be dropped) and
+        // forget 0007, so the next migration runs it again.
+        DatabaseMigrator.Migrate(ConnectionString);
+        Execute("""
+            DROP TABLE Doses;
+            CREATE TABLE Doses (
+                DoseId TEXT NOT NULL PRIMARY KEY,
+                UserId TEXT NOT NULL,
+                TakenAt TEXT NOT NULL,
+                MedicationId INTEGER NOT NULL REFERENCES Medications (MedicationId),
+                DoseAmountMg TEXT NOT NULL,
+                Deleted INTEGER NOT NULL DEFAULT 0,
+                Notes TEXT
+            );
+            ALTER TABLE Vials DROP COLUMN RemainingMg;
+            INSERT INTO Vials VALUES ('v1', 'alice', 1, '5.5', '2', '2025-03-14', NULL);
+            INSERT INTO Doses VALUES ('d1', 'alice', '2025-03-15T08:00:00.0000000Z', 1, '1', 0, NULL);
+            DELETE FROM SchemaVersions WHERE ScriptName LIKE '%0007_VialRemainingAndDoseVial%';
+            """);
+
+        DatabaseMigrator.Migrate(ConnectionString);
+
+        Strings("SELECT VialId || ':' || RemainingMg FROM Vials").Should().Equal("v1:5.5");
+        Strings("SELECT DoseId || ':' || IFNULL(VialId, 'none') FROM Doses").Should().Equal("d1:none");
+        // Doses.VialId must name a real vial.
+        var unknownVial = () => ExecuteWithForeignKeys(
+            "INSERT INTO Doses VALUES ('d2', 'alice', '2025-03-16T08:00:00.0000000Z', 1, '1', 0, NULL, 'nope')");
+        unknownVial.Should().Throw<SqliteException>();
+    }
+
     /// <summary>
     /// The shape databases had before DbUp, when the repositories created their own tables on
     /// startup: the tables and data, but no SchemaVersions.
@@ -150,6 +185,15 @@ public class DatabaseMigratorTests : IDisposable
         var command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToInt64(command.ExecuteScalar());
+    }
+
+    private void ExecuteWithForeignKeys(string sql)
+    {
+        using var connection = new SqliteConnection(ConnectionStrings.WithForeignKeys(ConnectionString));
+        connection.Open();
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     private void Execute(string sql)

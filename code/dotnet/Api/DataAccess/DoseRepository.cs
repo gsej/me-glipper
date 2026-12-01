@@ -8,7 +8,7 @@ namespace Api.DataAccess
     {
         // Joins Medications so each dose comes back with its medication's name.
         private const string SelectDoses =
-            "SELECT d.DoseId, d.UserId, d.TakenAt, d.MedicationId, m.Name, d.DoseAmountMg, d.Deleted, d.Notes " +
+            "SELECT d.DoseId, d.UserId, d.TakenAt, d.MedicationId, m.Name, d.DoseAmountMg, d.Deleted, d.Notes, d.VialId " +
             "FROM Doses d JOIN Medications m ON m.MedicationId = d.MedicationId";
 
         private readonly string _connectionString;
@@ -74,20 +74,34 @@ namespace Api.DataAccess
             return null;
         }
 
+        /// <summary>
+        /// Inserts a dose as it is, including its <see cref="DoseEntity.VialId"/>, without touching
+        /// the vial (e.g. on restore, where the vials' remaining amounts are restored as they were).
+        /// </summary>
         public async Task AddAsync(DoseEntity entity)
         {
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
-            var command = connection.CreateCommand();
-            command.CommandText = "INSERT INTO Doses (DoseId, UserId, TakenAt, MedicationId, DoseAmountMg, Deleted, Notes) VALUES ($doseId, $userId, $takenAt, $medicationId, $doseAmountMg, $deleted, $notes)";
-            command.Parameters.AddWithValue("$doseId", entity.DoseId.ToString());
-            command.Parameters.AddWithValue("$userId", entity.UserId);
-            command.Parameters.AddWithValue("$takenAt", ToUtc(entity.TakenAt).ToString("O"));
-            command.Parameters.AddWithValue("$medicationId", entity.MedicationId);
-            command.Parameters.AddWithValue("$doseAmountMg", entity.DoseAmountMg.ToString(CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$deleted", entity.Deleted ? 1 : 0);
-            command.Parameters.AddWithValue("$notes", (object?)NormaliseNotes(entity.Notes) ?? DBNull.Value);
-            await command.ExecuteNonQueryAsync();
+            await InsertAsync(connection, null, entity);
+        }
+
+        /// <summary>
+        /// Inserts a new dose and, if it has a <see cref="DoseEntity.VialId"/>, subtracts its amount
+        /// from that vial's remaining amount, in one transaction.
+        /// </summary>
+        public async Task AddDrawingFromVialAsync(DoseEntity entity)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            // An immediate transaction, so no other write can slip between reading the vial's
+            // remaining amount and writing it back.
+            using var transaction = connection.BeginTransaction(deferred: false);
+            await InsertAsync(connection, transaction, entity);
+            if (entity.VialId is { } vialId)
+            {
+                await AdjustVialRemainingAsync(connection, transaction, vialId, -entity.DoseAmountMg, onlyIfActive: false);
+            }
+            transaction.Commit();
         }
 
         public async Task UpdateAsync(DoseEntity entity)
@@ -115,10 +129,69 @@ namespace Api.DataAccess
             await command.ExecuteNonQueryAsync();
         }
 
+        /// <summary>
+        /// Soft-deletes a dose and, if it was drawn from a vial that is still active, adds its
+        /// amount back to that vial, in one transaction. A finished vial is left as it is.
+        /// </summary>
         public async Task DeleteAsync(DoseEntity entity)
         {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            using var transaction = connection.BeginTransaction(deferred: false);
+            var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE Doses SET Deleted = 1 WHERE DoseId = $doseId";
+            command.Parameters.AddWithValue("$doseId", entity.DoseId.ToString());
+            await command.ExecuteNonQueryAsync();
+            if (entity.VialId is { } vialId)
+            {
+                await AdjustVialRemainingAsync(connection, transaction, vialId, entity.DoseAmountMg, onlyIfActive: true);
+            }
+            transaction.Commit();
             entity.Deleted = true;
-            await UpdateAsync(entity);
+        }
+
+        private static async Task InsertAsync(SqliteConnection connection, SqliteTransaction? transaction, DoseEntity entity)
+        {
+            var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "INSERT INTO Doses (DoseId, UserId, TakenAt, MedicationId, DoseAmountMg, Deleted, Notes, VialId) VALUES ($doseId, $userId, $takenAt, $medicationId, $doseAmountMg, $deleted, $notes, $vialId)";
+            command.Parameters.AddWithValue("$doseId", entity.DoseId.ToString());
+            command.Parameters.AddWithValue("$userId", entity.UserId);
+            command.Parameters.AddWithValue("$takenAt", ToUtc(entity.TakenAt).ToString("O"));
+            command.Parameters.AddWithValue("$medicationId", entity.MedicationId);
+            command.Parameters.AddWithValue("$doseAmountMg", entity.DoseAmountMg.ToString(CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$deleted", entity.Deleted ? 1 : 0);
+            command.Parameters.AddWithValue("$notes", (object?)NormaliseNotes(entity.Notes) ?? DBNull.Value);
+            command.Parameters.AddWithValue("$vialId", entity.VialId is { } vialId ? vialId.ToString() : DBNull.Value);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>
+        /// Adds <paramref name="deltaMg"/> (negative to subtract) to a vial's remaining amount.
+        /// Done in C# rather than SQL so the amount stays an exact decimal (SQLite arithmetic on the
+        /// stored text would use floating point). The result may be negative.
+        /// </summary>
+        private static async Task AdjustVialRemainingAsync(
+            SqliteConnection connection, SqliteTransaction transaction, Guid vialId, decimal deltaMg, bool onlyIfActive)
+        {
+            var read = connection.CreateCommand();
+            read.Transaction = transaction;
+            read.CommandText = "SELECT RemainingMg FROM Vials WHERE VialId = $vialId" +
+                (onlyIfActive ? " AND FinishedOn IS NULL" : "");
+            read.Parameters.AddWithValue("$vialId", vialId.ToString());
+            if (await read.ExecuteScalarAsync() is not string current)
+            {
+                return;
+            }
+
+            var remaining = decimal.Parse(current, CultureInfo.InvariantCulture) + deltaMg;
+            var write = connection.CreateCommand();
+            write.Transaction = transaction;
+            write.CommandText = "UPDATE Vials SET RemainingMg = $remainingMg WHERE VialId = $vialId";
+            write.Parameters.AddWithValue("$remainingMg", remaining.ToString(CultureInfo.InvariantCulture));
+            write.Parameters.AddWithValue("$vialId", vialId.ToString());
+            await write.ExecuteNonQueryAsync();
         }
 
         private static DoseEntity ReadDoseEntity(SqliteDataReader reader)
@@ -130,7 +203,8 @@ namespace Api.DataAccess
                 reader.GetInt32(3),
                 decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
                 reader.GetInt32(6) != 0,
-                reader.IsDBNull(7) ? null : reader.GetString(7)
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(8) ? null : Guid.Parse(reader.GetString(8))
             )
             {
                 MedicationName = reader.GetString(4),

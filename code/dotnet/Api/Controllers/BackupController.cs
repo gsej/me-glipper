@@ -44,7 +44,8 @@ public class BackupController : ControllerBase
                 entity.MedicationName,
                 entity.DoseAmountMg,
                 entity.Deleted,
-                entity.Notes))
+                entity.Notes,
+                entity.VialId))
             .OrderBy(record => record.TakenAt);
 
         var vials = (await _vialRepository.GetAllAsync())
@@ -82,18 +83,29 @@ public class BackupController : ControllerBase
         if (unknown.Count > 0)
             return BadRequest($"Unknown medication(s): {string.Join(", ", unknown)}.");
 
-        // Wipe everything, then re-insert users before their dependent records.
+        // Likewise, every vial a dose was drawn from must be in the backup.
+        var vialIds = vials.Select(v => v.VialId).ToHashSet();
+        var missingVials = backup.DoseRecords
+            .Where(d => d.VialId is { } vialId && !vialIds.Contains(vialId))
+            .Select(d => d.VialId!.Value)
+            .Distinct()
+            .ToList();
+        if (missingVials.Count > 0)
+            return BadRequest($"Doses refer to vial(s) not in the backup: {string.Join(", ", missingVials)}.");
+
+        // Wipe everything, then re-insert users before their dependent records. Doses refer to
+        // vials, so doses are deleted before vials and vials inserted before doses.
         foreach (var entity in await _userMedicationRepository.GetAllAsync())
         {
             await _userMedicationRepository.HardDeleteAsync(entity);
         }
-        foreach (var entity in await _vialRepository.GetAllAsync())
-        {
-            await _vialRepository.HardDeleteAsync(entity);
-        }
         foreach (var entity in await _doseRepository.GetAllAsync())
         {
             await _doseRepository.HardDeleteAsync(entity);
+        }
+        foreach (var entity in await _vialRepository.GetAllAsync())
+        {
+            await _vialRepository.HardDeleteAsync(entity);
         }
         foreach (var entity in await _userRepository.GetAllAsync())
         {
@@ -104,6 +116,20 @@ public class BackupController : ControllerBase
         {
             await _userRepository.AddAsync(new UserEntity(user.UserId));
         }
+        foreach (var vial in vials)
+        {
+            // Backups taken before vial history have no FinishedOn, so their vials come back active;
+            // those taken before remaining amounts have no RemainingMg, so they come back full.
+            await _vialRepository.AddAsync(new VialEntity(
+                vial.VialId == Guid.Empty ? Guid.NewGuid() : vial.VialId,
+                vial.UserId,
+                medicationIds[vial.MedicationName],
+                vial.InitialAmountMg,
+                vial.InitialVolumeMl,
+                vial.StartedOn,
+                vial.FinishedOn,
+                vial.RemainingMg));
+        }
         foreach (var doseRecord in backup.DoseRecords)
         {
             await _doseRepository.AddAsync(new DoseEntity(
@@ -113,19 +139,8 @@ public class BackupController : ControllerBase
                 medicationIds[doseRecord.MedicationName],
                 doseRecord.DoseAmountMg,
                 doseRecord.Deleted,
-                doseRecord.Notes));
-        }
-        foreach (var vial in vials)
-        {
-            // Backups taken before vial history have no FinishedOn, so their vials come back active.
-            await _vialRepository.AddAsync(new VialEntity(
-                vial.VialId == Guid.Empty ? Guid.NewGuid() : vial.VialId,
-                vial.UserId,
-                medicationIds[vial.MedicationName],
-                vial.InitialAmountMg,
-                vial.InitialVolumeMl,
-                vial.StartedOn,
-                vial.FinishedOn));
+                doseRecord.Notes,
+                doseRecord.VialId));
         }
         foreach (var setting in userMedications)
         {

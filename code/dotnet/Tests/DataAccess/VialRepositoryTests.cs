@@ -43,6 +43,8 @@ public class VialRepositoryTests : IDisposable
         vial.InitialVolumeMl.Should().Be(2.25m);
         vial.StartedOn.Should().Be(Started);
         vial.FinishedOn.Should().Be(Finished);
+        // Not given a remaining amount, a vial is full.
+        vial.RemainingMg.Should().Be(10.5m);
     }
 
     [Fact]
@@ -77,7 +79,7 @@ public class VialRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_ChangesTheAmountsAndStartDate()
+    public async Task Update_ChangesTheAmountsStartDateAndRemainingAmount()
     {
         var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started);
         await _repository.AddAsync(vial);
@@ -85,12 +87,14 @@ public class VialRepositoryTests : IDisposable
         vial.InitialAmountMg = 10m;
         vial.InitialVolumeMl = 3m;
         vial.StartedOn = new DateOnly(2025, 4, 1);
+        vial.RemainingMg = 7.25m;
         await _repository.UpdateAsync(vial);
 
         var updated = await _repository.GetByIdAsync(vial.VialId, "alice");
         updated!.InitialAmountMg.Should().Be(10m);
         updated.InitialVolumeMl.Should().Be(3m);
         updated.StartedOn.Should().Be(new DateOnly(2025, 4, 1));
+        updated.RemainingMg.Should().Be(7.25m);
         updated.FinishedOn.Should().BeNull();
     }
 

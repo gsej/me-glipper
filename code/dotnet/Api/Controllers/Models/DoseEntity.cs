@@ -6,7 +6,7 @@ public class DoseEntity
     {
     }
 
-    public DoseEntity(Guid doseId, string userId, DateTime takenAt, int medicationId, decimal doseAmountMg, bool deleted, string? notes = null)
+    public DoseEntity(Guid doseId, string userId, DateTime takenAt, int medicationId, decimal doseAmountMg, bool deleted, string? notes = null, Guid? vialId = null)
     {
         DoseId = doseId;
         UserId = userId;
@@ -15,6 +15,7 @@ public class DoseEntity
         DoseAmountMg = doseAmountMg;
         Deleted = deleted;
         Notes = notes;
+        VialId = vialId;
     }
 
     public Guid DoseId { get; init; }
@@ -36,4 +37,7 @@ public class DoseEntity
     public decimal DoseAmountMg { get; set; }
 
     public string? Notes { get; set; }
+
+    /// <summary>The vial the dose was drawn from, or null if none (no active vial when it was saved).</summary>
+    public Guid? VialId { get; set; }
 }

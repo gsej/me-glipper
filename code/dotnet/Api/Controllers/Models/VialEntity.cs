@@ -7,7 +7,8 @@ public class VialEntity
     {
     }
 
-    public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn, DateOnly? finishedOn = null)
+    public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn, DateOnly? finishedOn = null,
+        decimal? remainingMg = null)
     {
         VialId = vialId;
         UserId = userId;
@@ -16,6 +17,8 @@ public class VialEntity
         InitialVolumeMl = initialVolumeMl;
         StartedOn = startedOn;
         FinishedOn = finishedOn;
+        // A new vial is full.
+        RemainingMg = remainingMg ?? initialAmountMg;
     }
 
     public Guid VialId { get; init; }
@@ -41,4 +44,10 @@ public class VialEntity
 
     /// <summary>The calendar date the vial was finished, or null while it is active.</summary>
     public DateOnly? FinishedOn { get; set; }
+
+    /// <summary>
+    /// How much medication is left, in mg: reduced by each dose drawn from the vial, and editable
+    /// by hand. May be negative if more has been recorded than the vial was made up with.
+    /// </summary>
+    public decimal RemainingMg { get; set; }
 }

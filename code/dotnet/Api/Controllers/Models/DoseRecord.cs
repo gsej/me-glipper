@@ -7,4 +7,5 @@ public record DoseRecord(
     string MedicationName,
     decimal DoseAmountMg,
     bool Deleted,
-    string? Notes = null);
+    string? Notes = null,
+    Guid? VialId = null);
