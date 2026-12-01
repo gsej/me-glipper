@@ -1,4 +1,10 @@
-import { Component, ChangeDetectionStrategy, Input } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  Input,
+  OnChanges,
+  SimpleChanges,
+} from '@angular/core';
 import {
   FormBuilder,
   FormGroup,
@@ -7,10 +13,12 @@ import {
 } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { DoseService } from '../../services/dose.service';
+import { LevelsService } from '../../services/levels.service';
 
 /**
  * The Add dose form for one medication, on the Medication page: the medication is fixed (no
  * dropdown). This is the only place doses are added.
+ * The dose amount defaults to the medication's last dose amount, when it has one.
  */
 @Component({
   selector: 'app-medication-dose-input',
@@ -19,7 +27,7 @@ import { DoseService } from '../../services/dose.service';
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [CommonModule, ReactiveFormsModule],
 })
-export class MedicationDoseInputComponent {
+export class MedicationDoseInputComponent implements OnChanges {
   /** The medication the dose is recorded against. */
   @Input() medicationName = '';
 
@@ -32,6 +40,7 @@ export class MedicationDoseInputComponent {
   constructor(
     private fb: FormBuilder,
     private doseService: DoseService,
+    private levelsService: LevelsService,
   ) {
     const now = new Date();
     this.doseForm = this.fb.group({
@@ -39,6 +48,37 @@ export class MedicationDoseInputComponent {
       time: [this.toTimeInput(now), [Validators.required]],
       doseAmountMg: ['', [Validators.required, Validators.min(0)]],
       notes: ['', [Validators.maxLength(200)]],
+    });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['medicationName']) {
+      this.prefillLastAmount();
+    }
+  }
+
+  /**
+   * Fill the dose amount with the selected medication's last dose amount, unless the user has
+   * already typed one. Leaves it empty if the medication has no previous dose or the call fails.
+   */
+  private prefillLastAmount(): void {
+    const medicationName = this.medicationName;
+    const control = this.doseForm.get('doseAmountMg')!;
+    control.reset('');
+    if (!medicationName) {
+      return;
+    }
+    this.levelsService.getNextDoses().subscribe({
+      next: (response) => {
+        const match = response.nextDoses.find(
+          (d) => d.medicationName.toLowerCase() === medicationName.toLowerCase(),
+        );
+        // Ignore a stale response (medication changed since) or an amount already entered.
+        if (match && this.medicationName === medicationName && !control.dirty) {
+          control.setValue(match.lastDoseAmountMg);
+        }
+      },
+      error: (error) => console.error('Error fetching last dose amount:', error),
     });
   }
 
@@ -86,7 +126,7 @@ export class MedicationDoseInputComponent {
         next: () => {
           this.status = 'Success';
           this.errorStatusCode = null;
-          this.resetForm();
+          this.resetForm(Number(doseAmountMg));
           this.clearStatusAfterDelay();
         },
         error: (error) => {
@@ -99,12 +139,13 @@ export class MedicationDoseInputComponent {
   }
 
   // Reset to a fresh form defaulted to "now", clearing the dose-specific fields.
-  private resetForm() {
+  /** Back to defaults, keeping the amount just saved as the new "last amount". */
+  private resetForm(lastAmountMg: number) {
     const now = new Date();
     this.doseForm.reset({
       date: this.toDateInput(now),
       time: this.toTimeInput(now),
-      doseAmountMg: '',
+      doseAmountMg: lastAmountMg,
       notes: '',
     });
     this.showNote = false;
