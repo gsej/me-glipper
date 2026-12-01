@@ -141,18 +141,75 @@ public class BackupApiTests : IDisposable
     {
         var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
-        await alice.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
-        await bob.PutAsJsonAsync("/api/vials/Tirzepatide", new UpdateVialRequest(10m, 2.5m, Started));
+        // Alice has a finished vial of Semaglutide and an active one; Bob has an active Tirzepatide.
+        var finished = await StartVialAsync(alice, "Semaglutide", 5m);
+        await alice.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 4, 1)));
+        var active = await StartVialAsync(alice, "Semaglutide", 6m);
+        await StartVialAsync(bob, "Tirzepatide", 10m);
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
-        backup!.Vials.Should().HaveCount(2);
+        backup!.Vials.Should().HaveCount(3);
+        backup.Vials.Should().ContainSingle(v => v.FinishedOn == new DateOnly(2025, 4, 1));
 
         // Change a vial, then restore the backup: the vials go back to how they were.
-        await alice.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1)));
+        await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1), 3m));
         var restore = await alice.PostAsJsonAsync("/api/backup/restore", backup);
 
         restore.StatusCode.Should().Be(HttpStatusCode.OK);
         var restored = await alice.GetFromJsonAsync<Backup>("/api/backup");
         restored!.Vials.Should().BeEquivalentTo(backup.Vials);
+    }
+
+    [Fact]
+    public async Task BackupThenRestore_KeepsEachDosesVial_AndDoesNotDrawTheDosesAgain()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartVialAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(new DateTime(2025, 4, 1, 8, 0, 0, DateTimeKind.Utc), "Semaglutide", 1m));
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+
+        var restore = await client.PostAsJsonAsync("/api/backup/restore", backup);
+
+        restore.StatusCode.Should().Be(HttpStatusCode.OK);
+        var restored = await client.GetFromJsonAsync<Backup>("/api/backup");
+        restored!.DoseRecords.Should().ContainSingle().Which.VialId.Should().Be(vial.VialId);
+        restored.Vials.Should().ContainSingle().Which.RemainingMg.Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task Restore_OfAVialWithoutARemainingAmount_RestoresItFull()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        // As taken before remaining amounts existed: no RemainingMg.
+        var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) },
+            Array.Empty<DoseRecord>(),
+            new[] { new VialRecord(Guid.NewGuid(), ApiTestFactory.AliceUserId, "Semaglutide", 5m, 2m, Started) }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Vials.Should().ContainSingle().Which.RemainingMg.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task Restore_WithADoseFromAVialNotInTheBackup_ReturnsBadRequestAndKeepsTheExistingData()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await StartVialAsync(client, "Semaglutide", 5m);
+
+        var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) },
+            new[]
+            {
+                new DoseRecord(Guid.NewGuid(), ApiTestFactory.AliceUserId, new DateTime(2025, 1, 1), "Semaglutide", 1.0m, false,
+                    VialId: Guid.NewGuid()),
+            },
+            Array.Empty<VialRecord>()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Vials.Should().ContainSingle(v => v.MedicationName == "Semaglutide");
     }
 
     [Fact]
@@ -219,7 +276,7 @@ public class BackupApiTests : IDisposable
     public async Task Restore_OfABackupWithoutVials_SucceedsAndLeavesNoVials()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
-        await client.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
+        await StartVialAsync(client, "Semaglutide", 5m);
 
         // As taken before vials existed: no vials section at all.
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
@@ -239,7 +296,7 @@ public class BackupApiTests : IDisposable
     public async Task Restore_WithAVialOfAnUnknownMedication_ReturnsBadRequestAndKeepsTheExistingData()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
-        await client.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
+        await StartVialAsync(client, "Semaglutide", 5m);
 
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
             new[] { new User(ApiTestFactory.AliceUserId) },
@@ -250,5 +307,12 @@ public class BackupApiTests : IDisposable
         (await response.Content.ReadAsStringAsync()).Should().Contain("Ozempic");
         var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
         backup!.Vials.Should().ContainSingle(v => v.MedicationName == "Semaglutide");
+    }
+
+    private static async Task<VialRecord> StartVialAsync(HttpClient client, string medicationName, decimal amountMg)
+    {
+        var response = await client.PostAsJsonAsync("/api/vials", new StartVialRequest(medicationName, amountMg, 2m, Started));
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<VialRecord>())!;
     }
 }

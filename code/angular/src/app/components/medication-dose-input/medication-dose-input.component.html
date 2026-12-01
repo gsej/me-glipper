@@ -41,7 +41,15 @@
       @if (drawText) {
         <div class="text-sm text-gray-600 mt-1 text-center">
           Draw <span class="font-semibold text-gray-900">{{ drawText }}</span> from current vial
+          @if (leftText && !notEnoughLeft) {
+            <span> · {{ leftText }}</span>
+          }
         </div>
+        @if (notEnoughLeft) {
+          <div class="text-sm text-amber-600 mt-1 text-center">
+            Only {{ leftText }} in current vial
+          </div>
+        }
       }
     </div>
 

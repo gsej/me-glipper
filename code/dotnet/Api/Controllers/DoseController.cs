@@ -14,15 +14,18 @@ public class DoseController : ControllerBase
 {
     private readonly DataAccess.DoseRepository _doseRepository;
     private readonly DataAccess.MedicationRepository _medicationRepository;
+    private readonly DataAccess.VialRepository _vialRepository;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public DoseController(
         DataAccess.DoseRepository doseRepository,
         DataAccess.MedicationRepository medicationRepository,
+        DataAccess.VialRepository vialRepository,
         IHttpContextAccessor httpContextAccessor)
     {
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
+        _vialRepository = vialRepository;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -38,7 +41,8 @@ public class DoseController : ControllerBase
             entity.MedicationName,
             entity.DoseAmountMg,
             entity.Deleted,
-            entity.Notes));
+            entity.Notes,
+            entity.VialId));
         var orderedDoseRecords = doseRecords.OrderBy(record => record.TakenAt);
         return new DosesCollection(orderedDoseRecords);
     }
@@ -59,9 +63,14 @@ public class DoseController : ControllerBase
             entity.MedicationName,
             entity.DoseAmountMg,
             entity.Deleted,
-            entity.Notes));
+            entity.Notes,
+            entity.VialId));
     }
 
+    /// <summary>
+    /// Records a dose. If the user has an active vial of the medication, the dose is drawn from
+    /// it: linked to the vial and subtracted from its remaining amount.
+    /// </summary>
     [HttpPost]
     public async Task<IActionResult> PostDoseRecord([FromBody] CreateDoseRequest request)
     {
@@ -73,8 +82,12 @@ public class DoseController : ControllerBase
 
         var doseId = Guid.NewGuid();
         var userId = (string)_httpContextAccessor.HttpContext!.Items[ApiKeyAuthFilter.UserIdKeyname]!;
-        var entity = new DoseEntity(doseId, userId, request.TakenAt, medication.MedicationId, request.DoseAmountMg, false, request.Notes);
-        await _doseRepository.AddAsync(entity);
+        var activeVial = (await _vialRepository.GetActiveAsync(userId))
+            .FirstOrDefault(v => v.MedicationId == medication.MedicationId);
+        var entity = new DoseEntity(
+            doseId, userId, request.TakenAt, medication.MedicationId, request.DoseAmountMg, false, request.Notes,
+            activeVial?.VialId);
+        await _doseRepository.AddDrawingFromVialAsync(entity);
         Response.Headers.Append("Location", $"/api/dose/{doseId}");
         return CreatedAtAction(nameof(GetDoseRecord), new { doseId }, null);
     }
@@ -94,6 +107,7 @@ public class DoseController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Deletes a dose; if it was drawn from a vial that is still active, its amount goes back into the vial.</summary>
     [HttpDelete("{doseId:guid}")]
     public async Task<IActionResult> DeleteDoseRecord(Guid doseId)
     {

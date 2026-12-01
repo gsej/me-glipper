@@ -10,6 +10,8 @@ export interface DoseRecord {
   medicationName: string;
   doseAmountMg: number;
   notes?: string;
+  // The vial the dose was drawn from, or null if none.
+  vialId?: string | null;
 }
 
 export interface DosesCollection {
