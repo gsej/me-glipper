@@ -26,7 +26,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0002_AddMedications",
             "Api.Migrations.0003_DosesReferenceMedicationsById",
             "Api.Migrations.0004_AddVials",
-            "Api.Migrations.0005_AddUserMedications");
+            "Api.Migrations.0005_AddUserMedications",
+            "Api.Migrations.0006_VialHistory");
     }
 
     [Fact]
@@ -72,6 +73,37 @@ public class DatabaseMigratorTests : IDisposable
         act.Should().Throw<InvalidOperationException>().WithMessage("*0003_DosesReferenceMedicationsById*");
         Strings("SELECT MedicationName FROM Doses ORDER BY DoseId").Should().Equal("Semaglutide", "Ozempic");
         AppliedScripts().Should().NotContain(s => s.Contains("0003"));
+    }
+
+    [Fact]
+    public void Migrate_OnADatabaseWithAVialFromBefore0006_KeepsItAsAnActiveVial_AndAllowsOnlyOneActive()
+    {
+        // Bring a database to the schema before 0006: migrate fully, then put back the old
+        // Vials table (with a vial) and forget 0006, so the next migration runs it again.
+        DatabaseMigrator.Migrate(ConnectionString);
+        Execute("""
+            DROP TABLE Vials;
+            CREATE TABLE Vials (
+                VialId TEXT NOT NULL PRIMARY KEY,
+                UserId TEXT NOT NULL,
+                MedicationId INTEGER NOT NULL REFERENCES Medications (MedicationId),
+                InitialAmountMg TEXT NOT NULL,
+                InitialVolumeMl TEXT NOT NULL,
+                StartedOn TEXT NOT NULL,
+                UNIQUE (UserId, MedicationId)
+            );
+            INSERT INTO Vials VALUES ('v1', 'alice', 1, '5', '2', '2025-03-14');
+            DELETE FROM SchemaVersions WHERE ScriptName LIKE '%0006_VialHistory%';
+            """);
+
+        DatabaseMigrator.Migrate(ConnectionString);
+
+        Strings("SELECT VialId || ':' || InitialAmountMg || ':' || StartedOn || ':' || IFNULL(FinishedOn, 'active') FROM Vials")
+            .Should().Equal("v1:5:2025-03-14:active");
+        // A finished vial of the same medication is fine; a second active one is not.
+        Execute("INSERT INTO Vials VALUES ('v0', 'alice', 1, '5', '2', '2025-02-14', '2025-03-14')");
+        var secondActive = () => Execute("INSERT INTO Vials VALUES ('v2', 'alice', 1, '5', '2', '2025-04-11', NULL)");
+        secondActive.Should().Throw<SqliteException>();
     }
 
     /// <summary>

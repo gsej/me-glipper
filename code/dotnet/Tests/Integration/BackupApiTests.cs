@@ -141,13 +141,17 @@ public class BackupApiTests : IDisposable
     {
         var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
-        await alice.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
-        await bob.PutAsJsonAsync("/api/vials/Tirzepatide", new UpdateVialRequest(10m, 2.5m, Started));
+        // Alice has a finished vial of Semaglutide and an active one; Bob has an active Tirzepatide.
+        var finished = await StartVialAsync(alice, "Semaglutide", 5m);
+        await alice.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 4, 1)));
+        var active = await StartVialAsync(alice, "Semaglutide", 6m);
+        await StartVialAsync(bob, "Tirzepatide", 10m);
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
-        backup!.Vials.Should().HaveCount(2);
+        backup!.Vials.Should().HaveCount(3);
+        backup.Vials.Should().ContainSingle(v => v.FinishedOn == new DateOnly(2025, 4, 1));
 
         // Change a vial, then restore the backup: the vials go back to how they were.
-        await alice.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1)));
+        await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1)));
         var restore = await alice.PostAsJsonAsync("/api/backup/restore", backup);
 
         restore.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -219,7 +223,7 @@ public class BackupApiTests : IDisposable
     public async Task Restore_OfABackupWithoutVials_SucceedsAndLeavesNoVials()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
-        await client.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
+        await StartVialAsync(client, "Semaglutide", 5m);
 
         // As taken before vials existed: no vials section at all.
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
@@ -239,7 +243,7 @@ public class BackupApiTests : IDisposable
     public async Task Restore_WithAVialOfAnUnknownMedication_ReturnsBadRequestAndKeepsTheExistingData()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
-        await client.PutAsJsonAsync("/api/vials/Semaglutide", new UpdateVialRequest(5m, 2m, Started));
+        await StartVialAsync(client, "Semaglutide", 5m);
 
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
             new[] { new User(ApiTestFactory.AliceUserId) },
@@ -250,5 +254,12 @@ public class BackupApiTests : IDisposable
         (await response.Content.ReadAsStringAsync()).Should().Contain("Ozempic");
         var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
         backup!.Vials.Should().ContainSingle(v => v.MedicationName == "Semaglutide");
+    }
+
+    private static async Task<VialRecord> StartVialAsync(HttpClient client, string medicationName, decimal amountMg)
+    {
+        var response = await client.PostAsJsonAsync("/api/vials", new StartVialRequest(medicationName, amountMg, 2m, Started));
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<VialRecord>())!;
     }
 }

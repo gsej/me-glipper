@@ -1,17 +1,39 @@
 
 @baseUrl = http://localhost:5200/api
 
-### set the current vial of a medication (replaces any existing one)
-PUT {{baseUrl}}/vials/Tirzepatide
+### start a vial of a medication (409 if one is already active)
+# @name start
+POST {{baseUrl}}/vials
 Content-Type: application/json
 X-Api-Key: apikey
 
 {
+    "medicationName": "Tirzepatide",
     "initialAmountMg": 10,
     "initialVolumeMl": 2,
     "startedOn": "2025-03-14"
 }
 
-### get the user's vials
+### get the user's active vials
 GET {{baseUrl}}/vials
 X-Api-Key: apikey
+
+### correct a vial's contents and start date
+PUT {{baseUrl}}/vials/{{start.response.body.vialId}}
+Content-Type: application/json
+X-Api-Key: apikey
+
+{
+    "initialAmountMg": 10,
+    "initialVolumeMl": 2.5,
+    "startedOn": "2025-03-14"
+}
+
+### mark a vial finished
+POST {{baseUrl}}/vials/{{start.response.body.vialId}}/finish
+Content-Type: application/json
+X-Api-Key: apikey
+
+{
+    "finishedOn": "2025-04-11"
+}

@@ -2,6 +2,7 @@ using Api.Controllers.Models;
 using Api.DataAccess;
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
+using Microsoft.Data.Sqlite;
 
 namespace Tests.DataAccess;
 
@@ -11,6 +12,7 @@ public class VialRepositoryTests : IDisposable
         Path.Combine(Path.GetTempPath(), $"vial-repo-tests-{Guid.NewGuid():N}.db");
     private readonly VialRepository _repository;
     private static readonly DateOnly Started = new(2025, 3, 14);
+    private static readonly DateOnly Finished = new(2025, 4, 11);
 
     public VialRepositoryTests()
     {
@@ -24,58 +26,105 @@ public class VialRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task UpsertThenGetAll_RoundTripsAllFields()
+    public async Task AddThenGetById_RoundTripsAllFields()
     {
         var id = Guid.NewGuid();
-        await _repository.UpsertAsync(new VialEntity(id, "alice", TestMedications.TirzepatideId, 10.5m, 2.25m, Started));
+        await _repository.AddAsync(new VialEntity(id, "alice", TestMedications.TirzepatideId, 10.5m, 2.25m, Started, Finished));
 
-        var vials = await _repository.GetAllAsync("alice");
+        var vial = await _repository.GetByIdAsync(id, "alice");
 
         using var _ = new AssertionScope();
-        vials.Should().ContainSingle();
-        vials[0].VialId.Should().Be(id);
-        vials[0].UserId.Should().Be("alice");
-        vials[0].MedicationId.Should().Be(TestMedications.TirzepatideId);
-        vials[0].MedicationName.Should().Be("Tirzepatide");
-        vials[0].InitialAmountMg.Should().Be(10.5m);
-        vials[0].InitialVolumeMl.Should().Be(2.25m);
-        vials[0].StartedOn.Should().Be(Started);
+        vial.Should().NotBeNull();
+        vial!.VialId.Should().Be(id);
+        vial.UserId.Should().Be("alice");
+        vial.MedicationId.Should().Be(TestMedications.TirzepatideId);
+        vial.MedicationName.Should().Be("Tirzepatide");
+        vial.InitialAmountMg.Should().Be(10.5m);
+        vial.InitialVolumeMl.Should().Be(2.25m);
+        vial.StartedOn.Should().Be(Started);
+        vial.FinishedOn.Should().Be(Finished);
     }
 
     [Fact]
-    public async Task Upsert_ForAMedicationTheUserAlreadyHasAVialOf_ReplacesTheAmountsAndDateAndKeepsTheId()
+    public async Task GetById_ForAnotherUsersVial_ReturnsNull()
     {
         var id = Guid.NewGuid();
-        await _repository.UpsertAsync(new VialEntity(id, "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
+        await _repository.AddAsync(new VialEntity(id, "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
 
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 10m, 3m, new DateOnly(2025, 4, 1)));
-
-        var vials = await _repository.GetAllAsync("alice");
-        vials.Should().ContainSingle();
-        vials[0].VialId.Should().Be(id);
-        vials[0].InitialAmountMg.Should().Be(10m);
-        vials[0].InitialVolumeMl.Should().Be(3m);
-        vials[0].StartedOn.Should().Be(new DateOnly(2025, 4, 1));
+        (await _repository.GetByIdAsync(id, "bob")).Should().BeNull();
     }
 
     [Fact]
-    public async Task GetAll_ForAUser_ReturnsOnlyTheirVials_InMedicationDisplayOrder()
+    public async Task Add_ASecondActiveVialOfTheSameMedication_Throws()
     {
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.RetatrutideId, 12m, 2m, Started));
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "bob", TestMedications.SemaglutideId, 3m, 1m, Started));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
 
-        var vials = await _repository.GetAllAsync("alice");
+        var act = () => _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 10m, 3m, Started));
+
+        (await act.Should().ThrowAsync<SqliteException>())
+            .Which.Should().Match<SqliteException>(e => VialRepository.IsActiveVialConflict(e));
+    }
+
+    [Fact]
+    public async Task Add_AllowsManyFinishedVialsAlongsideOneActive()
+    {
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, Finished));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Finished, new DateOnly(2025, 5, 9)));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 10m, 2m, new DateOnly(2025, 5, 9)));
+
+        (await _repository.GetAllAsync()).Should().HaveCount(3);
+        (await _repository.GetActiveAsync("alice")).Should().ContainSingle(v => v.InitialAmountMg == 10m);
+    }
+
+    [Fact]
+    public async Task Update_ChangesTheAmountsAndStartDate()
+    {
+        var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started);
+        await _repository.AddAsync(vial);
+
+        vial.InitialAmountMg = 10m;
+        vial.InitialVolumeMl = 3m;
+        vial.StartedOn = new DateOnly(2025, 4, 1);
+        await _repository.UpdateAsync(vial);
+
+        var updated = await _repository.GetByIdAsync(vial.VialId, "alice");
+        updated!.InitialAmountMg.Should().Be(10m);
+        updated.InitialVolumeMl.Should().Be(3m);
+        updated.StartedOn.Should().Be(new DateOnly(2025, 4, 1));
+        updated.FinishedOn.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Finish_SetsTheFinishDate_AndTheVialIsNoLongerActive()
+    {
+        var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started);
+        await _repository.AddAsync(vial);
+
+        await _repository.FinishAsync(vial.VialId, Finished);
+
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.FinishedOn.Should().Be(Finished);
+        (await _repository.GetActiveAsync("alice")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetActive_ForAUser_ReturnsOnlyTheirActiveVials_InMedicationDisplayOrder()
+    {
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.RetatrutideId, 12m, 2m, Started));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.TirzepatideId, 10m, 2m, Started, Finished));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "bob", TestMedications.SemaglutideId, 3m, 1m, Started));
+
+        var vials = await _repository.GetActiveAsync("alice");
 
         vials.Select(v => v.MedicationName).Should().Equal("Semaglutide", "Retatrutide");
         vials.Should().OnlyContain(v => v.UserId == "alice");
     }
 
     [Fact]
-    public async Task GetAll_NoArgs_ReturnsEveryUsersVials()
+    public async Task GetAll_ReturnsEveryUsersVials_ActiveAndFinished()
     {
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started));
-        await _repository.UpsertAsync(new VialEntity(Guid.NewGuid(), "bob", TestMedications.SemaglutideId, 3m, 1m, Started));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, Finished));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "bob", TestMedications.SemaglutideId, 3m, 1m, Started));
 
         var vials = await _repository.GetAllAsync();
 
@@ -86,10 +135,10 @@ public class VialRepositoryTests : IDisposable
     public async Task HardDelete_RemovesTheVial()
     {
         var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started);
-        await _repository.UpsertAsync(vial);
+        await _repository.AddAsync(vial);
 
         await _repository.HardDeleteAsync(vial);
 
-        (await _repository.GetAllAsync("alice")).Should().BeEmpty();
+        (await _repository.GetAllAsync()).Should().BeEmpty();
     }
 }

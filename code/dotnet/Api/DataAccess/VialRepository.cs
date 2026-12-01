@@ -4,15 +4,18 @@ using Microsoft.Data.Sqlite;
 
 namespace Api.DataAccess;
 
-/// <summary>Each user's current vial of each medication (at most one per user and medication).</summary>
+/// <summary>
+/// Each user's vials of each medication: any number over time, but at most one active
+/// (unfinished) one per user and medication, which a unique index enforces.
+/// </summary>
 public class VialRepository
 {
     // Joins Medications so each vial comes back with its medication's name.
     private const string SelectVials =
-        "SELECT v.VialId, v.UserId, v.MedicationId, m.Name, v.InitialAmountMg, v.InitialVolumeMl, v.StartedOn " +
-        "FROM Vials v JOIN Medications m ON m.MedicationId = v.MedicationId";
+        "SELECT v.VialId, v.UserId, v.MedicationId, m.Name, v.InitialAmountMg, v.InitialVolumeMl, v.StartedOn, " +
+        "v.FinishedOn FROM Vials v JOIN Medications m ON m.MedicationId = v.MedicationId";
 
-    // StartedOn is a calendar date, stored without a time or timezone.
+    // StartedOn and FinishedOn are calendar dates, stored without a time or timezone.
     private const string DateFormat = "yyyy-MM-dd";
 
     private readonly string _connectionString;
@@ -22,48 +25,87 @@ public class VialRepository
         _connectionString = ConnectionStrings.WithForeignKeys(connectionString);
     }
 
-    /// <summary>A user's vials, in medication display order.</summary>
-    public async Task<IReadOnlyList<VialEntity>> GetAllAsync(string userId)
-    {
-        using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = $"{SelectVials} WHERE v.UserId = $userId ORDER BY m.DisplayOrder";
-        command.Parameters.AddWithValue("$userId", userId);
-        return await ReadAllAsync(command);
-    }
-
-    /// <summary>Every user's vials (for backup).</summary>
-    public async Task<IReadOnlyList<VialEntity>> GetAllAsync()
-    {
-        using var connection = new SqliteConnection(_connectionString);
-        await connection.OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = $"{SelectVials} ORDER BY v.UserId, m.DisplayOrder";
-        return await ReadAllAsync(command);
-    }
-
-    /// <summary>
-    /// Saves the user's vial of the entity's medication: inserts it if the user has none yet,
-    /// otherwise replaces the amounts and start date of the existing one (which keeps its VialId).
-    /// </summary>
-    public async Task UpsertAsync(VialEntity entity)
+    /// <summary>A user's active vials, in medication display order.</summary>
+    public async Task<IReadOnlyList<VialEntity>> GetActiveAsync(string userId)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         var command = connection.CreateCommand();
         command.CommandText =
-            "INSERT INTO Vials (VialId, UserId, MedicationId, InitialAmountMg, InitialVolumeMl, StartedOn) " +
-            "VALUES ($vialId, $userId, $medicationId, $initialAmountMg, $initialVolumeMl, $startedOn) " +
-            "ON CONFLICT (UserId, MedicationId) DO UPDATE SET " +
-            "InitialAmountMg = excluded.InitialAmountMg, InitialVolumeMl = excluded.InitialVolumeMl, " +
-            "StartedOn = excluded.StartedOn";
+            $"{SelectVials} WHERE v.UserId = $userId AND v.FinishedOn IS NULL ORDER BY m.DisplayOrder";
+        command.Parameters.AddWithValue("$userId", userId);
+        return await ReadAllAsync(command);
+    }
+
+    /// <summary>Every user's vials, active and finished (for backup).</summary>
+    public async Task<IReadOnlyList<VialEntity>> GetAllAsync()
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = $"{SelectVials} ORDER BY v.UserId, m.DisplayOrder, v.StartedOn";
+        return await ReadAllAsync(command);
+    }
+
+    /// <summary>One of a user's vials, or null if there is no such vial or it is another user's.</summary>
+    public async Task<VialEntity?> GetByIdAsync(Guid vialId, string userId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = $"{SelectVials} WHERE v.VialId = $vialId AND v.UserId = $userId";
+        command.Parameters.AddWithValue("$vialId", vialId.ToString());
+        command.Parameters.AddWithValue("$userId", userId);
+        return (await ReadAllAsync(command)).SingleOrDefault();
+    }
+
+    /// <summary>
+    /// Inserts a vial. Throws <see cref="SqliteException"/> if it is active and the user already
+    /// has an active vial of the same medication (see <see cref="IsActiveVialConflict"/>).
+    /// </summary>
+    public async Task AddAsync(VialEntity entity)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText =
+            "INSERT INTO Vials (VialId, UserId, MedicationId, InitialAmountMg, InitialVolumeMl, StartedOn, FinishedOn) " +
+            "VALUES ($vialId, $userId, $medicationId, $initialAmountMg, $initialVolumeMl, $startedOn, $finishedOn)";
         command.Parameters.AddWithValue("$vialId", entity.VialId.ToString());
         command.Parameters.AddWithValue("$userId", entity.UserId);
         command.Parameters.AddWithValue("$medicationId", entity.MedicationId);
-        command.Parameters.AddWithValue("$initialAmountMg", entity.InitialAmountMg.ToString(CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$initialVolumeMl", entity.InitialVolumeMl.ToString(CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$startedOn", entity.StartedOn.ToString(DateFormat, CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$initialAmountMg", FormatDecimal(entity.InitialAmountMg));
+        command.Parameters.AddWithValue("$initialVolumeMl", FormatDecimal(entity.InitialVolumeMl));
+        command.Parameters.AddWithValue("$startedOn", FormatDate(entity.StartedOn));
+        command.Parameters.AddWithValue("$finishedOn", entity.FinishedOn is { } finishedOn ? FormatDate(finishedOn) : DBNull.Value);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Corrects a vial's contents and start date (its medication and user don't change).</summary>
+    public async Task UpdateAsync(VialEntity entity)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText =
+            "UPDATE Vials SET InitialAmountMg = $initialAmountMg, InitialVolumeMl = $initialVolumeMl, " +
+            "StartedOn = $startedOn WHERE VialId = $vialId";
+        command.Parameters.AddWithValue("$vialId", entity.VialId.ToString());
+        command.Parameters.AddWithValue("$initialAmountMg", FormatDecimal(entity.InitialAmountMg));
+        command.Parameters.AddWithValue("$initialVolumeMl", FormatDecimal(entity.InitialVolumeMl));
+        command.Parameters.AddWithValue("$startedOn", FormatDate(entity.StartedOn));
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Marks a vial finished on the given date, so it is no longer the active one.</summary>
+    public async Task FinishAsync(Guid vialId, DateOnly finishedOn)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Vials SET FinishedOn = $finishedOn WHERE VialId = $vialId";
+        command.Parameters.AddWithValue("$vialId", vialId.ToString());
+        command.Parameters.AddWithValue("$finishedOn", FormatDate(finishedOn));
         await command.ExecuteNonQueryAsync();
     }
 
@@ -77,6 +119,17 @@ public class VialRepository
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>True if the exception is the one-active-vial-per-user-and-medication index rejecting an insert.</summary>
+    public static bool IsActiveVialConflict(SqliteException exception) =>
+        exception.SqliteErrorCode == 19 /* SQLITE_CONSTRAINT */ &&
+        exception.Message.Contains("Vials.UserId, Vials.MedicationId", StringComparison.Ordinal);
+
+    private static string FormatDecimal(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string FormatDate(DateOnly value) => value.ToString(DateFormat, CultureInfo.InvariantCulture);
+
+    private static DateOnly ParseDate(string value) => DateOnly.ParseExact(value, DateFormat, CultureInfo.InvariantCulture);
+
     private static async Task<IReadOnlyList<VialEntity>> ReadAllAsync(SqliteCommand command)
     {
         var results = new List<VialEntity>();
@@ -89,7 +142,8 @@ public class VialRepository
                 reader.GetInt32(2),
                 decimal.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
                 decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
-                DateOnly.ParseExact(reader.GetString(6), DateFormat, CultureInfo.InvariantCulture))
+                ParseDate(reader.GetString(6)),
+                reader.IsDBNull(7) ? null : ParseDate(reader.GetString(7)))
             {
                 MedicationName = reader.GetString(3),
             });

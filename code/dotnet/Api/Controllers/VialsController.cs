@@ -2,10 +2,14 @@ using Api.Controllers.Models;
 using Api.DataAccess;
 using Api.Filters;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 
 namespace Api.Controllers;
 
-/// <summary>The user's current vial of each medication: what it was made up with (mg in ml).</summary>
+/// <summary>
+/// The user's vials of each medication: what each was made up with (mg in ml), when it was
+/// started and, once used up, when it was finished. At most one vial of a medication is active.
+/// </summary>
 [ApiController]
 [Route("api/vials")]
 [ServiceFilter(typeof(ApiKeyAuthFilter))]
@@ -27,28 +31,93 @@ public class VialsController : ControllerBase
 
     private string UserId => (string)_httpContextAccessor.HttpContext!.Items[ApiKeyAuthFilter.UserIdKeyname]!;
 
-    /// <summary>The user's vials, in medication display order. Medications with no vial are left out.</summary>
+    /// <summary>The user's active vials, in medication display order. Medications with no active vial are left out.</summary>
     [HttpGet]
-    public async Task<IEnumerable<VialRecord>> GetAll() =>
-        (await _vialRepository.GetAllAsync(UserId)).Select(ToRecord);
+    public async Task<IEnumerable<VialRecord>> GetActive() =>
+        (await _vialRepository.GetActiveAsync(UserId)).Select(ToRecord);
 
-    /// <summary>Sets the user's vial of a medication, replacing any they already have.</summary>
-    [HttpPut("{medicationName}")]
-    public async Task<IActionResult> Put(string medicationName, [FromBody] UpdateVialRequest request)
+    /// <summary>Starts a new vial of a medication. 409 if the user already has an active vial of it.</summary>
+    [HttpPost]
+    public async Task<IActionResult> Start([FromBody] StartVialRequest request)
     {
-        var medication = await _medicationRepository.GetByNameAsync(medicationName);
+        var medication = await _medicationRepository.GetByNameAsync(request.MedicationName!);
         if (medication == null)
         {
-            return BadRequest($"Unknown medication '{medicationName}'.");
+            return BadRequest($"Unknown medication '{request.MedicationName}'.");
         }
 
-        await _vialRepository.UpsertAsync(new VialEntity(
-            Guid.NewGuid(), UserId, medication.MedicationId, request.InitialAmountMg, request.InitialVolumeMl,
-            request.StartedOn!.Value));
+        var userId = UserId;
+        if ((await _vialRepository.GetActiveAsync(userId)).Any(v => v.MedicationId == medication.MedicationId))
+        {
+            return ActiveVialConflict(medication.Name);
+        }
+
+        var entity = new VialEntity(
+            Guid.NewGuid(), userId, medication.MedicationId, request.InitialAmountMg, request.InitialVolumeMl,
+            request.StartedOn!.Value)
+        {
+            MedicationName = medication.Name,
+        };
+        try
+        {
+            await _vialRepository.AddAsync(entity);
+        }
+        catch (SqliteException e) when (VialRepository.IsActiveVialConflict(e))
+        {
+            // Another request started one between the check above and the insert.
+            return ActiveVialConflict(medication.Name);
+        }
+
+        return StatusCode(StatusCodes.Status201Created, ToRecord(entity));
+    }
+
+    /// <summary>Corrects a vial's contents and start date. Finished vials can be corrected too.</summary>
+    [HttpPut("{vialId:guid}")]
+    public async Task<IActionResult> Update(Guid vialId, [FromBody] UpdateVialRequest request)
+    {
+        var entity = await _vialRepository.GetByIdAsync(vialId, UserId);
+        if (entity == null)
+        {
+            return NotFound();
+        }
+        if (entity.FinishedOn is { } finishedOn && request.StartedOn!.Value > finishedOn)
+        {
+            return BadRequest("A vial can't start after the date it was finished.");
+        }
+
+        entity.InitialAmountMg = request.InitialAmountMg;
+        entity.InitialVolumeMl = request.InitialVolumeMl;
+        entity.StartedOn = request.StartedOn!.Value;
+        await _vialRepository.UpdateAsync(entity);
         return NoContent();
     }
 
+    /// <summary>Marks an active vial finished, so the medication has no active vial until another is started.</summary>
+    [HttpPost("{vialId:guid}/finish")]
+    public async Task<IActionResult> Finish(Guid vialId, [FromBody] FinishVialRequest request)
+    {
+        var entity = await _vialRepository.GetByIdAsync(vialId, UserId);
+        if (entity == null)
+        {
+            return NotFound();
+        }
+        if (entity.FinishedOn != null)
+        {
+            return Conflict("The vial is already finished.");
+        }
+        if (request.FinishedOn!.Value < entity.StartedOn)
+        {
+            return BadRequest("A vial can't be finished before the date it was started.");
+        }
+
+        await _vialRepository.FinishAsync(vialId, request.FinishedOn.Value);
+        return NoContent();
+    }
+
+    private ObjectResult ActiveVialConflict(string medicationName) =>
+        Conflict($"There is already an active vial of {medicationName}; finish it first.");
+
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
-        entity.StartedOn);
+        entity.StartedOn, entity.FinishedOn);
 }

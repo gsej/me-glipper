@@ -117,13 +117,15 @@ public class BackupController : ControllerBase
         }
         foreach (var vial in vials)
         {
-            await _vialRepository.UpsertAsync(new VialEntity(
+            // Backups taken before vial history have no FinishedOn, so their vials come back active.
+            await _vialRepository.AddAsync(new VialEntity(
                 vial.VialId == Guid.Empty ? Guid.NewGuid() : vial.VialId,
                 vial.UserId,
                 medicationIds[vial.MedicationName],
                 vial.InitialAmountMg,
                 vial.InitialVolumeMl,
-                vial.StartedOn));
+                vial.StartedOn,
+                vial.FinishedOn));
         }
         foreach (var setting in userMedications)
         {

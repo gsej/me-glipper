@@ -1,13 +1,13 @@
 namespace Api.Controllers.Models;
 
-/// <summary>A user's current vial of one medication.</summary>
+/// <summary>A user's vial of one medication: active until it is finished.</summary>
 public class VialEntity
 {
     public VialEntity()
     {
     }
 
-    public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn)
+    public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn, DateOnly? finishedOn = null)
     {
         VialId = vialId;
         UserId = userId;
@@ -15,6 +15,7 @@ public class VialEntity
         InitialAmountMg = initialAmountMg;
         InitialVolumeMl = initialVolumeMl;
         StartedOn = startedOn;
+        FinishedOn = finishedOn;
     }
 
     public Guid VialId { get; init; }
@@ -37,4 +38,7 @@ public class VialEntity
 
     /// <summary>The calendar date the vial was started (no time or timezone).</summary>
     public DateOnly StartedOn { get; set; }
+
+    /// <summary>The calendar date the vial was finished, or null while it is active.</summary>
+    public DateOnly? FinishedOn { get; set; }
 }

@@ -13,7 +13,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { MedicationService } from '../../services/medication.service';
 import { LevelsService } from '../../services/levels.service';
-import { VialService, Vial } from '../../services/vial.service';
+import { VialService, Vial, VialContents } from '../../services/vial.service';
 import { DoseService, DoseRecord } from '../../services/dose.service';
 import { VialDoseCalculatorComponent } from '../vial-dose-calculator/vial-dose-calculator.component';
 
@@ -26,9 +26,11 @@ interface VialValues {
 }
 
 /**
- * The user's current vial of one medication, chosen from a dropdown: how much medication it
- * was made up with (mg), in how much liquid (ml), the date it was started and (read-only) its
- * age in days. The values can be edited and saved, or reset to the last saved values.
+ * The user's current (active) vial of one medication, chosen from a dropdown: how much
+ * medication it was made up with (mg), in how much liquid (ml), the date it was started and
+ * (read-only) its age in days. With no active vial, the form starts one; with one, its values
+ * can be corrected and saved (or reset to the saved values), and it can be marked finished,
+ * leaving the medication with no active vial until the next is started.
  * Like the Medication page, the selection follows the URL's `medication` query parameter, so
  * the two pages show the same medication.
  * Below the form, a dose calculator works from the saved vial.
@@ -53,7 +55,7 @@ export class VialPageComponent implements OnInit {
   selected = '';
   loadError = false;
 
-  status: 'Saved' | 'Error' | null = null;
+  status: 'Started' | 'Saved' | 'Finished' | 'Error' | null = null;
   errorStatusCode: string | null = null;
   saving = false;
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +66,7 @@ export class VialPageComponent implements OnInit {
     startedOn: this.fb.control<string | null>(null, [Validators.required, notAfterToday]),
   });
 
-  // The saved vials, by medication name.
+  // The active vials, by medication name.
   private vials = new Map<string, Vial>();
 
   // The medication named in the URL, kept until the list has loaded and it can be applied.
@@ -111,7 +113,7 @@ export class VialPageComponent implements OnInit {
     });
   }
 
-  /** The selected medication's saved vial (what the calculator works from), or null. */
+  /** The selected medication's active vial (what the calculator works from), or null. */
   get savedVial(): Vial | null {
     return this.vials.get(this.selected) ?? null;
   }
@@ -181,35 +183,96 @@ export class VialPageComponent implements OnInit {
     this.status = null;
   }
 
+  /** Start a vial, or correct the active one, from the form. */
   onSave(): void {
     if (!this.form.valid || !this.changed || this.saving) {
       return;
     }
     const value = this.form.getRawValue();
     const medicationName = this.selected;
-    const vial: Vial = {
-      medicationName,
+    const contents: VialContents = {
       initialAmountMg: Number(value.initialAmountMg),
       initialVolumeMl: Number(value.initialVolumeMl),
       startedOn: value.startedOn!,
     };
+    const active = this.savedVial;
 
     this.saving = true;
-    this.vialService.saveVial(vial).subscribe({
+    if (active) {
+      this.vialService.updateVial(active.vialId, contents).subscribe({
+        next: () => this.applySaved({ ...active, ...contents }, 'Saved'),
+        error: (error) => this.failed('Error saving vial:', error),
+      });
+    } else {
+      this.vialService.startVial(medicationName, contents).subscribe({
+        next: (vial) => this.applySaved(vial, 'Started'),
+        error: (error) => {
+          this.failed('Error starting vial:', error);
+          // 409: a vial was started elsewhere (e.g. on another device); show it.
+          if (error.status === 409) {
+            this.reloadVials();
+          }
+        },
+      });
+    }
+  }
+
+  /** Mark the active vial finished today, after confirming. */
+  onFinish(): void {
+    const active = this.savedVial;
+    if (!active || this.changed || this.saving) {
+      return;
+    }
+    const name = active.medicationName;
+    if (
+      !confirm(
+        `Mark this vial of ${name} as finished? It will be recorded as finished today, and ` +
+          `${name} will have no current vial until you start another.`,
+      )
+    ) {
+      return;
+    }
+
+    this.saving = true;
+    this.vialService.finishVial(active.vialId, this.today).subscribe({
       next: () => {
         this.saving = false;
-        this.vials.set(medicationName, vial);
-        if (medicationName === this.selected) {
-          // The saved values are now what Reset goes back to.
+        this.vials.delete(active.medicationName);
+        if (active.medicationName === this.selected) {
+          // No active vial now: back to an empty form for starting the next one.
           this.form.reset(this.saved);
         }
-        this.showStatus('Saved', null);
+        this.showStatus('Finished', null);
       },
-      error: (error) => {
-        console.error('Error saving vial:', error);
-        this.saving = false;
-        this.showStatus('Error', error.status != null ? String(error.status) : 'Unknown');
+      error: (error) => this.failed('Error finishing vial:', error),
+    });
+  }
+
+  /** A vial was started or corrected: it is now the medication's saved, active vial. */
+  private applySaved(vial: Vial, status: 'Started' | 'Saved'): void {
+    this.saving = false;
+    this.vials.set(vial.medicationName, vial);
+    if (vial.medicationName === this.selected) {
+      // The saved values are now what Reset goes back to.
+      this.form.reset(this.saved);
+    }
+    this.showStatus(status, null);
+  }
+
+  private failed(message: string, error: { status?: number }): void {
+    console.error(message, error);
+    this.saving = false;
+    this.showStatus('Error', error.status != null ? String(error.status) : 'Unknown');
+  }
+
+  /** Reload the active vials and show the selected medication's, discarding unsaved edits. */
+  private reloadVials(): void {
+    this.vialService.getVials().subscribe({
+      next: (vials) => {
+        this.vials = new Map(vials.map((v) => [v.medicationName, v]));
+        this.form.reset(this.saved);
       },
+      error: (error) => console.error('Error loading vials:', error),
     });
   }
 
@@ -220,7 +283,7 @@ export class VialPageComponent implements OnInit {
     this.status = null;
   }
 
-  private showStatus(status: 'Saved' | 'Error', errorStatusCode: string | null): void {
+  private showStatus(status: 'Started' | 'Saved' | 'Finished' | 'Error', errorStatusCode: string | null): void {
     this.status = status;
     this.errorStatusCode = errorStatusCode;
     clearTimeout(this.statusTimer);
