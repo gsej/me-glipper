@@ -15,13 +15,20 @@ import {
 import { CommonModule } from '@angular/common';
 import { DoseService } from '../../services/dose.service';
 import { LevelsService } from '../../services/levels.service';
-import { Vial, VialService, drawMl, drawUnits } from '../../services/vial.service';
+import {
+  Vial,
+  VialService,
+  drawMl,
+  drawUnits,
+  remainingMl,
+} from '../../services/vial.service';
 
 /**
  * The Add dose form for one medication, on the Medication page: the medication is fixed (no
  * dropdown). This is the only place doses are added.
  * The dose amount defaults to the medication's last dose amount, when it has one. If the
- * medication has a vial saved, the volume to draw for the entered dose is shown too.
+ * medication has an active vial, the volume to draw for the entered dose and how much is left
+ * in the vial are shown too (saving the dose draws it from that vial).
  */
 @Component({
   selector: 'app-medication-dose-input',
@@ -40,7 +47,7 @@ export class MedicationDoseInputComponent implements OnChanges {
   showNote = false;
   private successTimer: any;
 
-  /** The selected medication's saved vial, or null if it has none (or it couldn't be loaded). */
+  /** The selected medication's active vial, or null if it has none (or it couldn't be loaded). */
   vial: Vial | null = null;
 
   constructor(
@@ -60,11 +67,17 @@ export class MedicationDoseInputComponent implements OnChanges {
     this.vialService.vialsChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.loadVial());
+    // Saving or deleting a dose changes how much is left in the vial.
+    this.doseService.dosesChanged$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.loadVial());
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['medicationName']) {
       this.prefillLastAmount();
+      // Another medication: don't show the previous one's vial while this one's loads.
+      this.vial = null;
       this.loadVial();
     }
   }
@@ -86,11 +99,30 @@ export class MedicationDoseInputComponent implements OnChanges {
       : `${ml.toFixed(2)} ml (${Number(drawUnits(ml).toFixed(1))} units)`;
   }
 
-  /** Load the selected medication's vial; on failure just show no volume. */
+  /** The ml left in the vial, or null without a vial. */
+  get leftMl(): number | null {
+    return this.vial ? remainingMl(this.vial) : null;
+  }
+
+  /** e.g. "1.50 ml left"; below zero it is shown as nothing left. */
+  get leftText(): string | null {
+    const left = this.leftMl;
+    return left === null ? null : `${Math.max(left, 0).toFixed(2)} ml left`;
+  }
+
+  /** True when the entered dose needs more than is left in the vial. */
+  get notEnoughLeft(): boolean {
+    const draw = this.drawMl;
+    const left = this.leftMl;
+    // Compared to 2 decimal places, as shown, so an exact last dose doesn't warn.
+    return draw !== null && left !== null && Number(draw.toFixed(2)) > Number(left.toFixed(2));
+  }
+
+  /** Load the selected medication's active vial; on failure just show no volume. */
   private loadVial(): void {
     const medicationName = this.medicationName;
-    this.vial = null;
     if (!medicationName) {
+      this.vial = null;
       return;
     }
     this.vialService.getVials().subscribe({
@@ -104,7 +136,10 @@ export class MedicationDoseInputComponent implements OnChanges {
             (v) => v.medicationName.toLowerCase() === medicationName.toLowerCase(),
           ) ?? null;
       },
-      error: (error) => console.error('Error fetching vials:', error),
+      error: (error) => {
+        console.error('Error fetching vials:', error);
+        this.vial = null;
+      },
     });
   }
 

@@ -17,6 +17,9 @@ export interface Vial {
   // Calendar dates, yyyy-MM-dd (no time or timezone). finishedOn is null while active.
   startedOn: string;
   finishedOn: string | null;
+  // How much medication is left (mg): reduced by each dose drawn from the vial, and editable.
+  // May be negative if more has been recorded than the vial was made up with.
+  remainingMg: number;
 }
 
 /** A vial's contents and start date, as entered when starting or correcting it. */
@@ -27,11 +30,18 @@ export interface VialContents {
   startedOn: string;
 }
 
+/** A correction to a vial: its contents and start date, and how much is left (0 or more). */
+export interface VialCorrection extends VialContents {
+  remainingMg: number;
+}
+
 // U-100 insulin syringes: 100 units = 1 ml.
 const UNITS_PER_ML = 100;
 
 /** A vial's concentration in mg/ml. */
-export function vialConcentrationMgPerMl(vial: Vial): number {
+export function vialConcentrationMgPerMl(
+  vial: Pick<Vial, 'initialAmountMg' | 'initialVolumeMl'>,
+): number {
   return vial.initialAmountMg / vial.initialVolumeMl;
 }
 
@@ -46,6 +56,12 @@ export function drawMl(vial: Vial, doseMg: number | null): number | null {
     return null;
   }
   return doseMg / concentration;
+}
+
+/** The ml left in a vial (its remaining mg at its concentration), or null without a usable concentration. */
+export function remainingMl(vial: Vial): number | null {
+  const concentration = vialConcentrationMgPerMl(vial);
+  return concentration > 0 && isFinite(concentration) ? vial.remainingMg / concentration : null;
 }
 
 /** A volume in U-100 syringe units. */
@@ -71,7 +87,10 @@ export class VialService {
     this.apiUrl = settingsService.settings.apiUrl;
   }
 
-  /** The user's active vials. Medications with no active vial are left out. */
+  /**
+   * The user's active vials. Medications with no active vial are left out. Saving or deleting a
+   * dose changes a vial's remaining amount, so reload after DoseService.dosesChanged$ too.
+   */
   getVials(): Observable<Vial[]> {
     return this.http.get<Vial[]>(`${this.apiUrl}/api/vials`);
   }
@@ -83,10 +102,10 @@ export class VialService {
       .pipe(tap(() => this.vialsChangedSubject.next()));
   }
 
-  /** Corrects a vial's contents and start date. */
-  updateVial(vialId: string, contents: VialContents): Observable<void> {
+  /** Corrects a vial's contents, start date and remaining amount. */
+  updateVial(vialId: string, correction: VialCorrection): Observable<void> {
     return this.http
-      .put<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}`, contents)
+      .put<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}`, correction)
       .pipe(tap(() => this.vialsChangedSubject.next()));
   }
 
