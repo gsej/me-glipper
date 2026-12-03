@@ -117,6 +117,38 @@ export class AppComponent implements AfterViewInit {
     }
   }
 
+  // Left/right arrow keys change page on a laptop, unless the user is typing in a field,
+  // holding a modifier (Alt+Left is browser Back), or a modal (e.g. settings) is open.
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest('input, textarea, select, [contenteditable]') != null ||
+      document.querySelector('[aria-modal="true"]') != null
+    ) {
+      return;
+    }
+
+    const next =
+      event.key === 'ArrowRight' ? this.currentPage + 1 : this.currentPage - 1;
+    if (next >= 0 && next < this.totalPages) {
+      event.preventDefault();
+      this.goToPage(next);
+    }
+  }
+
   @HostListener('window:resize')
   onResize() {
     this.updatePagePosition();

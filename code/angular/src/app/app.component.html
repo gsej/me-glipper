@@ -31,14 +31,16 @@
     <div class="flex justify-center h-12 w-full absolute bottom-0">
       <div class="flex items-center h-full">
         @for (_ of [].constructor(totalPages); track _; let i = $index) {
-          <div
-            [class]="
-              currentPage === i
-                ? 'w-2.5 h-2.5 rounded-full bg-blue-500 mx-1 cursor-pointer transition-colors duration-300'
-                : 'w-2.5 h-2.5 rounded-full bg-gray-300 mx-1 cursor-pointer transition-colors duration-300'
-            "
-            (click)="goToPage(i)"
-          ></div>
+          <!-- Padding around each dot gives a larger click target without changing its look. -->
+          <div class="px-1.5 py-3 cursor-pointer" (click)="goToPage(i)">
+            <div
+              [class]="
+                currentPage === i
+                  ? 'w-2.5 h-2.5 rounded-full bg-blue-500 transition-colors duration-300'
+                  : 'w-2.5 h-2.5 rounded-full bg-gray-300 transition-colors duration-300'
+              "
+            ></div>
+          </div>
         }
       </div>
       <!-- Version info, at the right of the page-dots bar so it doesn't need its own row. -->
