@@ -15,17 +15,20 @@ public class DoseController : ControllerBase
     private readonly DataAccess.DoseRepository _doseRepository;
     private readonly DataAccess.MedicationRepository _medicationRepository;
     private readonly DataAccess.VialRepository _vialRepository;
+    private readonly DataAccess.UserMedicationRepository _userMedicationRepository;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public DoseController(
         DataAccess.DoseRepository doseRepository,
         DataAccess.MedicationRepository medicationRepository,
         DataAccess.VialRepository vialRepository,
+        DataAccess.UserMedicationRepository userMedicationRepository,
         IHttpContextAccessor httpContextAccessor)
     {
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
         _vialRepository = vialRepository;
+        _userMedicationRepository = userMedicationRepository;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -88,6 +91,8 @@ public class DoseController : ControllerBase
             doseId, userId, request.TakenAt, medication.MedicationId, request.DoseAmountMg, false, request.Notes,
             activeVial?.VialId);
         await _doseRepository.AddDrawingFromVialAsync(entity);
+        // Taking a dose resumes a paused medication, whatever the dose's date.
+        await _userMedicationRepository.ClearPausedAtAsync(userId, medication.MedicationId);
         Response.Headers.Append("Location", $"/api/dose/{doseId}");
         return CreatedAtAction(nameof(GetDoseRecord), new { doseId }, null);
     }

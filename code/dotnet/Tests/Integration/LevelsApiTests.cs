@@ -196,4 +196,22 @@ public class LevelsApiTests : IDisposable
 
         response!.NextDoses.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task NextDoses_IncludesAPausedMedicationWithItsPausedAt()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(DateTime.UtcNow.AddDays(-2), "Retatrutide", 2.0m));
+        await client.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(DateTime.UtcNow.AddDays(-2), "Tirzepatide", 2.5m));
+        await client.PutAsync("/api/medications/Retatrutide/pause", null);
+
+        var response = await client.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
+
+        response!.NextDoses.Should().HaveCount(2);
+        response.NextDoses.Single(d => d.MedicationName == "Retatrutide").PausedAt
+            .Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        response.NextDoses.Single(d => d.MedicationName == "Tirzepatide").PausedAt.Should().BeNull();
+    }
 }

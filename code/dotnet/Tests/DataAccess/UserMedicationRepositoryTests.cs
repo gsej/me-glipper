@@ -106,4 +106,58 @@ public class UserMedicationRepositoryTests : IDisposable
         (await _repository.GetAllAsync("alice")).Should().BeEmpty();
         (await _repository.GetAllAsync("bob")).Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task SetPausedAt_WithNoExistingRow_CreatesOneWithTheDefaultInterval()
+    {
+        var pausedAt = new DateTime(2026, 12, 3, 9, 15, 0, DateTimeKind.Utc);
+
+        await _repository.SetPausedAtAsync("alice", TestMedications.RetatrutideId, pausedAt);
+
+        var setting = (await _repository.GetAllAsync("alice")).Should().ContainSingle().Subject;
+        setting.MedicationId.Should().Be(TestMedications.RetatrutideId);
+        setting.DosingIntervalDays.Should().BeNull();
+        setting.PausedAt.Should().Be(pausedAt);
+        setting.PausedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+    }
+
+    [Fact]
+    public async Task SetPausedAt_KeepsTheExistingInterval_AndUpsertKeepsThePause()
+    {
+        var pausedAt = new DateTime(2026, 12, 3, 9, 15, 0, DateTimeKind.Utc);
+        await _repository.UpsertAsync(
+            new UserMedicationEntity("alice", TestMedications.SemaglutideId, 10));
+
+        await _repository.SetPausedAtAsync("alice", TestMedications.SemaglutideId, pausedAt);
+        await _repository.UpsertAsync(
+            new UserMedicationEntity("alice", TestMedications.SemaglutideId, 14));
+
+        var setting = (await _repository.GetAllAsync("alice")).Should().ContainSingle().Subject;
+        setting.DosingIntervalDays.Should().Be(14);
+        setting.PausedAt.Should().Be(pausedAt);
+    }
+
+    [Fact]
+    public async Task ClearPausedAt_ResumesOnlyThatUserAndMedication()
+    {
+        var pausedAt = new DateTime(2026, 12, 3, 9, 15, 0, DateTimeKind.Utc);
+        await _repository.SetPausedAtAsync("alice", TestMedications.SemaglutideId, pausedAt);
+        await _repository.SetPausedAtAsync("alice", TestMedications.RetatrutideId, pausedAt);
+        await _repository.SetPausedAtAsync("bob", TestMedications.SemaglutideId, pausedAt);
+
+        await _repository.ClearPausedAtAsync("alice", TestMedications.SemaglutideId);
+
+        var alice = await _repository.GetAllAsync("alice");
+        alice.Single(s => s.MedicationId == TestMedications.SemaglutideId).PausedAt.Should().BeNull();
+        alice.Single(s => s.MedicationId == TestMedications.RetatrutideId).PausedAt.Should().Be(pausedAt);
+        (await _repository.GetAllAsync("bob")).Single().PausedAt.Should().Be(pausedAt);
+    }
+
+    [Fact]
+    public async Task ClearPausedAt_WithNoRow_CreatesNothing()
+    {
+        await _repository.ClearPausedAtAsync("alice", TestMedications.SemaglutideId);
+
+        (await _repository.GetAllAsync("alice")).Should().BeEmpty();
+    }
 }

@@ -31,10 +31,13 @@ export interface NextDose {
   lastTakenAt: string;
   lastDoseAmountMg: number;
   nextDueAt: string;
+  // When the user paused the medication (ISO, UTC), or null when it isn't paused.
+  pausedAt: string | null;
 }
 
 export interface NextDosesResponse {
-  // Only medications currently being taken (see the API's NextDoseRules).
+  // Only medications currently being taken (see the API's NextDoseRules); paused ones are
+  // included, with pausedAt set.
   nextDoses: NextDose[];
 }
 

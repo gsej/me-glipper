@@ -42,7 +42,8 @@ public class MedicationsController : ControllerBase
                 m.HalfLifeHours,
                 m.Bioavailability,
                 m.TmaxHours,
-                m.ChartColor));
+                m.ChartColor,
+                settings.TryGetValue(m.MedicationId, out var paused) ? paused.PausedAt : null));
     }
 
     /// <summary>Sets the user's whole-day dosing interval override, or null to use the default.</summary>
@@ -59,6 +60,37 @@ public class MedicationsController : ControllerBase
 
         await _userMedicationRepository.UpsertAsync(
             new UserMedicationEntity(UserId, medication.MedicationId, request.DosingIntervalDays));
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Pauses the medication for the user from now: its next-dose reminder is hidden until the
+    /// user resumes it or records a new dose of it.
+    /// </summary>
+    [HttpPut("{medicationName}/pause")]
+    public async Task<IActionResult> PutPause(string medicationName)
+    {
+        var medication = await _medicationRepository.GetByNameAsync(medicationName);
+        if (medication == null)
+        {
+            return BadRequest($"Unknown medication '{medicationName}'.");
+        }
+
+        await _userMedicationRepository.SetPausedAtAsync(UserId, medication.MedicationId, DateTime.UtcNow);
+        return NoContent();
+    }
+
+    /// <summary>Resumes a paused medication for the user (no effect if it is not paused).</summary>
+    [HttpDelete("{medicationName}/pause")]
+    public async Task<IActionResult> DeletePause(string medicationName)
+    {
+        var medication = await _medicationRepository.GetByNameAsync(medicationName);
+        if (medication == null)
+        {
+            return BadRequest($"Unknown medication '{medicationName}'.");
+        }
+
+        await _userMedicationRepository.ClearPausedAtAsync(UserId, medication.MedicationId);
         return NoContent();
     }
 }

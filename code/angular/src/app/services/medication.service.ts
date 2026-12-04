@@ -16,6 +16,8 @@ export interface Medication {
   tmaxHours: number;
   // Hex colour for the medication's chart, e.g. '#3b82f6'.
   chartColor: string;
+  // When the user paused the medication (ISO, UTC), or null when it isn't paused.
+  pausedAt: string | null;
 }
 
 @Injectable({
@@ -25,10 +27,10 @@ export class MedicationService {
   private apiUrl: string;
   private medications$: Observable<Medication[]> | null = null;
 
-  // Fires after this user changes an interval, so next-dose views can reload.
-  private dosingIntervalsChangedSubject = new Subject<void>();
-  public dosingIntervalsChanged$ =
-    this.dosingIntervalsChangedSubject.asObservable();
+  // Fires after this user changes an interval or pauses/resumes, so next-dose views can reload.
+  private medicationSettingsChangedSubject = new Subject<void>();
+  public medicationSettingsChanged$ =
+    this.medicationSettingsChangedSubject.asObservable();
 
   constructor(
     private http: HttpClient,
@@ -39,7 +41,7 @@ export class MedicationService {
 
   /**
    * The medications and this user's settings, in display order. The list is fetched once and
-   * shared by every caller until an interval is saved; a failed fetch is not cached, so the
+   * shared by every caller until a setting is saved; a failed fetch is not cached, so the
    * next call tries again.
    */
   getMedications(): Observable<Medication[]> {
@@ -62,10 +64,30 @@ export class MedicationService {
         { dosingIntervalDays },
       )
       .pipe(
-        tap(() => {
-          this.medications$ = null;
-          this.dosingIntervalsChangedSubject.next();
-        }),
+        tap(() => this.settingsChanged()),
       );
+  }
+
+  /** Pauses the medication from now: its next-dose reminder is hidden until resumed or dosed. */
+  pauseMedication(medicationName: string): Observable<void> {
+    return this.http
+      .put<void>(this.pauseUrl(medicationName), null)
+      .pipe(tap(() => this.settingsChanged()));
+  }
+
+  /** Resumes a paused medication. */
+  resumeMedication(medicationName: string): Observable<void> {
+    return this.http
+      .delete<void>(this.pauseUrl(medicationName))
+      .pipe(tap(() => this.settingsChanged()));
+  }
+
+  private pauseUrl(medicationName: string): string {
+    return `${this.apiUrl}/api/medications/${encodeURIComponent(medicationName)}/pause`;
+  }
+
+  private settingsChanged(): void {
+    this.medications$ = null;
+    this.medicationSettingsChangedSubject.next();
   }
 }

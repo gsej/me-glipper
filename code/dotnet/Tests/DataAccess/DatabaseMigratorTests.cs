@@ -28,7 +28,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0004_AddVials",
             "Api.Migrations.0005_AddUserMedications",
             "Api.Migrations.0006_VialHistory",
-            "Api.Migrations.0007_VialRemainingAndDoseVial");
+            "Api.Migrations.0007_VialRemainingAndDoseVial",
+            "Api.Migrations.0008_AddUserMedicationPausedAt");
     }
 
     [Fact]

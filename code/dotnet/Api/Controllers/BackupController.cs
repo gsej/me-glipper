@@ -53,7 +53,7 @@ public class BackupController : ControllerBase
 
         var userMedications = (await _userMedicationRepository.GetAllAsync())
             .Select(entity => new UserMedicationRecord(
-                entity.UserId, entity.MedicationName, entity.DosingIntervalDays));
+                entity.UserId, entity.MedicationName, entity.DosingIntervalDays, entity.PausedAt));
 
         return new Backup(users, doseRecords, vials, userMedications);
     }
@@ -147,7 +147,10 @@ public class BackupController : ControllerBase
             await _userMedicationRepository.UpsertAsync(new UserMedicationEntity(
                 setting.UserId,
                 medicationIds[setting.MedicationName],
-                setting.DosingIntervalDays));
+                setting.DosingIntervalDays)
+            {
+                PausedAt = setting.PausedAt,
+            });
         }
 
         return Ok();
