@@ -8,4 +8,5 @@ public record Medication(
     double HalfLifeHours,
     double Bioavailability,
     double TmaxHours,
-    string ChartColor);
+    string ChartColor,
+    DateTime? PausedAt = null);

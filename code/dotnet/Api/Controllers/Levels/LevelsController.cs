@@ -65,6 +65,7 @@ public class LevelsController : ControllerBase
     /// When the next dose of each medication is due (last dose + its dosing interval). Only
     /// medications currently being taken are included: never-taken ones, and ones whose next
     /// dose was due more than <see cref="NextDoseRules.NotCurrentAfterOverdue"/> ago, are left out.
+    /// Paused medications are included, with their PausedAt.
     /// </summary>
     [HttpGet("next-doses")]
     public async Task<NextDosesResponse> GetNextDoses()
@@ -85,9 +86,8 @@ public class LevelsController : ControllerBase
             if (last is null)
                 continue;
 
-            var intervalDays = settings.TryGetValue(medication.MedicationId, out var setting)
-                ? (double?)setting.DosingIntervalDays ?? medication.DefaultDosingIntervalDays
-                : medication.DefaultDosingIntervalDays;
+            settings.TryGetValue(medication.MedicationId, out var setting);
+            var intervalDays = (double?)setting?.DosingIntervalDays ?? medication.DefaultDosingIntervalDays;
             var nextDueAt = NextDoseRules.NextDueAt(last.TakenAt, intervalDays);
             if (!NextDoseRules.IsCurrent(nextDueAt, now))
                 continue;
@@ -97,7 +97,8 @@ public class LevelsController : ControllerBase
                 intervalDays,
                 last.TakenAt,
                 (double)last.DoseAmountMg,
-                nextDueAt));
+                nextDueAt,
+                setting?.PausedAt));
         }
 
         return new NextDosesResponse(nextDoses);

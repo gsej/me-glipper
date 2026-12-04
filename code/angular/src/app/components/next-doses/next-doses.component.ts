@@ -30,11 +30,11 @@ export class NextDosesComponent implements OnInit {
   error: string | null = null;
 
   constructor() {
-    // Reload whenever a dose or the user's dosing interval changes elsewhere in the app.
+    // Reload whenever a dose or the user's medication settings change elsewhere in the app.
     this.doseService.dosesChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.load());
-    this.medicationService.dosingIntervalsChanged$
+    this.medicationService.medicationSettingsChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.load());
   }
@@ -48,11 +48,15 @@ export class NextDosesComponent implements OnInit {
     this.error = null;
     this.levelsService.getNextDoses().subscribe({
       next: (response) => {
-        // Soonest due first (most overdue at the top); same-day doses by time of day.
-        this.nextDoses = [...response.nextDoses].sort(
-          (a, b) =>
-            new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime(),
-        );
+        // Paused medications get no reminder. Soonest due first (most overdue at the top);
+        // same-day doses by time of day.
+        this.nextDoses = response.nextDoses
+          .filter((d) => !d.pausedAt)
+          .sort(
+            (a, b) =>
+              new Date(a.nextDueAt).getTime() -
+              new Date(b.nextDueAt).getTime(),
+          );
         this.isLoading = false;
       },
       error: (error) => {

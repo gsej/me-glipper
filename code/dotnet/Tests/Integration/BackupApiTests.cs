@@ -221,8 +221,10 @@ public class BackupApiTests : IDisposable
             "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
         await bob.PutAsJsonAsync(
             "/api/medications/Tirzepatide/dosing-interval", new UpdateDosingIntervalRequest(null));
+        await bob.PutAsync("/api/medications/Tirzepatide/pause", null);
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
         backup!.UserMedications.Should().HaveCount(2);
+        backup.UserMedications.Should().Contain(s => s.UserId == ApiTestFactory.BobUserId && s.PausedAt != null);
 
         await alice.PutAsJsonAsync(
             "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(14));

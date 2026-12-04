@@ -31,14 +31,15 @@ export class MedicationNextDoseComponent implements OnInit {
 
   private nextDoses: NextDose[] = [];
   isLoading = false;
+  isSaving = false;
   error: string | null = null;
 
   constructor() {
-    // Reload whenever a dose or the user's dosing interval changes elsewhere in the app.
+    // Reload whenever a dose or the user's medication settings change elsewhere in the app.
     this.doseService.dosesChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.load());
-    this.medicationService.dosingIntervalsChanged$
+    this.medicationService.medicationSettingsChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.load());
   }
@@ -78,6 +79,23 @@ export class MedicationNextDoseComponent implements OnInit {
 
   onRetry(): void {
     this.load();
+  }
+
+  /** Pause (hide the reminder until resumed or a new dose is recorded) or resume. */
+  onTogglePause(nextDose: NextDose): void {
+    const request = nextDose.pausedAt
+      ? this.medicationService.resumeMedication(nextDose.medicationName)
+      : this.medicationService.pauseMedication(nextDose.medicationName);
+    this.isSaving = true;
+    // Success reloads via medicationSettingsChanged$.
+    request.subscribe({
+      next: () => (this.isSaving = false),
+      error: (error) => {
+        console.error('Error pausing/resuming medication:', error);
+        this.error = `Error: ${error.status || 'Unknown'}`;
+        this.isSaving = false;
+      },
+    });
   }
 
   /** Overdue when the due date (local calendar day) is before today. */

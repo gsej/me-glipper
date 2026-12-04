@@ -236,4 +236,19 @@ public class DoseApiTests : IDisposable
 
         put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task Post_ResumesThatMedicationIfPaused_EvenForABackdatedDose()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PutAsync("/api/medications/Retatrutide/pause", null);
+        await client.PutAsync("/api/medications/Tirzepatide/pause", null);
+
+        await client.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(DateTime.UtcNow.AddDays(-30), "Retatrutide", 2.0m));
+
+        var medications = await client.GetFromJsonAsync<List<Medication>>("/api/medications");
+        medications!.Single(m => m.Name == "Retatrutide").PausedAt.Should().BeNull();
+        medications!.Single(m => m.Name == "Tirzepatide").PausedAt.Should().NotBeNull();
+    }
 }

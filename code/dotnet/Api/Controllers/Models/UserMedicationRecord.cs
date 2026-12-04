@@ -4,4 +4,5 @@ namespace Api.Controllers.Models;
 public record UserMedicationRecord(
     string UserId,
     string MedicationName,
-    int? DosingIntervalDays);
+    int? DosingIntervalDays,
+    DateTime? PausedAt = null);
