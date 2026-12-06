@@ -23,7 +23,7 @@ Terraform workspaces (see below).
 
 1. A Proxmox node reachable over HTTPS. The Ubuntu template is downloaded by
    Terraform (adjust `template_url` if the pinned version 404s).
-2. The Proxmox `root@pam` password, exported as `TF_VAR_proxmox_password` in
+2. The Proxmox `root@pam` password, exported as `TF_VAR_proxmox_m900_password` in
    `~/.config/homelab/secrets.env` (outside the repo, mode 600; master copy in your
    password manager). The wrappers load it.
 3. A deploy SSH keypair at `../ansible/secrets/deploy_key{,.pub}`. The public key
