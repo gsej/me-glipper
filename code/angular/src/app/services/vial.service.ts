@@ -39,6 +39,60 @@ export interface VialCorrection extends VialContents {
   remainingMg: number;
 }
 
+/** The kinds of change recorded in a vial's history. */
+export type VialEventType = 'Started' | 'DoseDrawn' | 'RemainingSet' | 'Corrected' | 'Finished';
+
+/**
+ * One change to a vial. Which of the optional values are set depends on the type: Started and
+ * Corrected carry the vial's contents, start date and note (after the change); DoseDrawn the
+ * dose (amountMg); RemainingSet the new remaining amount (amountMg); Finished the date.
+ * A deleted dose is treated as never taken, so its DoseDrawn event is removed.
+ */
+export interface VialEvent {
+  vialEventId: number;
+  vialId: string;
+  eventType: VialEventType;
+  // UTC: the dose's taken-at time for DoseDrawn, else when the change was recorded.
+  occurredAt: string;
+  doseId: string | null;
+  amountMg: number | null;
+  initialAmountMg: number | null;
+  initialVolumeMl: number | null;
+  // yyyy-MM-dd.
+  startedOn: string | null;
+  notes: string | null;
+  finishedOn: string | null;
+}
+
+/** A vial with its history: Started first, then the other changes in the order they occurred. */
+export interface VialHistory {
+  vial: Vial;
+  events: VialEvent[];
+}
+
+/**
+ * How much was left in the vial after each event, worked out in order: the starting amount,
+ * less each dose drawn, reset by each RemainingSet. Corrections and finishing don't change it.
+ * Null until a Started event (there always is one, first).
+ */
+export function remainingAfterEachEvent(events: VialEvent[]): (number | null)[] {
+  let remaining: number | null = null;
+  return events.map((event) => {
+    switch (event.eventType) {
+      case 'Started':
+        remaining = event.initialAmountMg;
+        break;
+      case 'DoseDrawn':
+        remaining = remaining === null || event.amountMg === null ? remaining : remaining - event.amountMg;
+        break;
+      case 'RemainingSet':
+        remaining = event.amountMg;
+        break;
+    }
+    return remaining;
+  });
+}
+
 // U-100 insulin syringes: 100 units = 1 ml.
 const UNITS_PER_ML = 100;
 
@@ -97,6 +151,14 @@ export class VialService {
    */
   getVials(): Observable<Vial[]> {
     return this.http.get<Vial[]>(`${this.apiUrl}/api/vials`);
+  }
+
+  /**
+   * All the user's vials, active and finished, with their history: active vials first, then
+   * finished ones, most recently started first.
+   */
+  getHistory(): Observable<VialHistory[]> {
+    return this.http.get<VialHistory[]>(`${this.apiUrl}/api/vials/history`);
   }
 
   /** Starts a new vial of a medication. Fails with 409 if one is already active. */

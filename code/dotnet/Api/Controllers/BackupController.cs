@@ -14,6 +14,7 @@ public class BackupController : ControllerBase
     private readonly DoseRepository _doseRepository;
     private readonly MedicationRepository _medicationRepository;
     private readonly VialRepository _vialRepository;
+    private readonly VialEventRepository _vialEventRepository;
     private readonly UserMedicationRepository _userMedicationRepository;
 
     public BackupController(
@@ -21,8 +22,10 @@ public class BackupController : ControllerBase
         DoseRepository doseRepository,
         MedicationRepository medicationRepository,
         VialRepository vialRepository,
+        VialEventRepository vialEventRepository,
         UserMedicationRepository userMedicationRepository)
     {
+        _vialEventRepository = vialEventRepository;
         _userRepository = userRepository;
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
@@ -55,7 +58,10 @@ public class BackupController : ControllerBase
             .Select(entity => new UserMedicationRecord(
                 entity.UserId, entity.MedicationName, entity.DosingIntervalDays, entity.PausedAt));
 
-        return new Backup(users, doseRecords, vials, userMedications);
+        var vialEvents = (await _vialEventRepository.GetAllAsync())
+            .Select(VialsController.ToRecord);
+
+        return new Backup(users, doseRecords, vials, userMedications, vialEvents);
     }
 
     [HttpPost("restore")]
@@ -68,6 +74,7 @@ public class BackupController : ControllerBase
 
         var vials = backup.Vials ?? [];
         var userMedications = backup.UserMedications ?? [];
+        var vialEvents = backup.VialEvents ?? [];
 
         // Backups name each dose's, vial's and setting's medication; resolve the names to ids before
         // wiping anything, so a backup with an unknown medication leaves the database untouched.
@@ -93,8 +100,19 @@ public class BackupController : ControllerBase
         if (missingVials.Count > 0)
             return BadRequest($"Doses refer to vial(s) not in the backup: {string.Join(", ", missingVials)}.");
 
-        // Wipe everything, then re-insert users before their dependent records. Doses refer to
-        // vials, so doses are deleted before vials and vials inserted before doses.
+        // And every vial and dose an event refers to.
+        var doseIds = backup.DoseRecords.Select(d => d.DoseId).ToHashSet();
+        var danglingEvents = vialEvents
+            .Where(e => !vialIds.Contains(e.VialId) || (e.DoseId is { } doseId && !doseIds.Contains(doseId)))
+            .Select(e => e.VialEventId)
+            .ToList();
+        if (danglingEvents.Count > 0)
+            return BadRequest($"Vial events refer to vials or doses not in the backup: {string.Join(", ", danglingEvents)}.");
+
+        // Wipe everything, then re-insert users before their dependent records. Vial events refer
+        // to vials and doses, and doses to vials, so they are deleted in that order and inserted
+        // in the reverse.
+        await _vialEventRepository.DeleteAllAsync();
         foreach (var entity in await _userMedicationRepository.GetAllAsync())
         {
             await _userMedicationRepository.HardDeleteAsync(entity);
@@ -142,6 +160,23 @@ public class BackupController : ControllerBase
                 doseRecord.Deleted,
                 doseRecord.Notes,
                 doseRecord.VialId));
+        }
+        foreach (var vialEvent in vialEvents)
+        {
+            await _vialEventRepository.AddAsync(new VialEventEntity
+            {
+                VialEventId = vialEvent.VialEventId,
+                VialId = vialEvent.VialId,
+                EventType = vialEvent.EventType,
+                OccurredAt = vialEvent.OccurredAt,
+                DoseId = vialEvent.DoseId,
+                AmountMg = vialEvent.AmountMg,
+                InitialAmountMg = vialEvent.InitialAmountMg,
+                InitialVolumeMl = vialEvent.InitialVolumeMl,
+                StartedOn = vialEvent.StartedOn,
+                Notes = vialEvent.Notes,
+                FinishedOn = vialEvent.FinishedOn,
+            });
         }
         foreach (var setting in userMedications)
         {

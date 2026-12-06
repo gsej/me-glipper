@@ -162,6 +162,41 @@ public class BackupApiTests : IDisposable
     }
 
     [Fact]
+    public async Task BackupThenRestore_RoundTripsVialEvents()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartVialAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose",
+            new CreateDoseRequest(new DateTime(2025, 3, 15, 8, 0, 0, DateTimeKind.Utc), "Semaglutide", 1m));
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 4, 1)));
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.VialEvents.Should().HaveCount(3);
+
+        // Change the vial (another event), then restore: the history goes back to how it was.
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(20m, 4m, Started, 3m));
+        var restore = await client.PostAsJsonAsync("/api/backup/restore", backup);
+
+        restore.StatusCode.Should().Be(HttpStatusCode.OK);
+        var restored = await client.GetFromJsonAsync<Backup>("/api/backup");
+        restored!.VialEvents.Should().BeEquivalentTo(backup.VialEvents);
+    }
+
+    [Fact]
+    public async Task Restore_WithAVialEventForAVialNotInTheBackup_ReturnsBadRequest()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) },
+            Array.Empty<DoseRecord>(),
+            Array.Empty<VialRecord>(),
+            null,
+            new[] { new VialEventRecord(1, Guid.NewGuid(), "Started", DateTime.UtcNow) }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task BackupThenRestore_KeepsEachDosesVial_AndDoesNotDrawTheDosesAgain()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);

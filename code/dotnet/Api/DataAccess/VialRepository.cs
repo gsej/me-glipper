@@ -37,6 +37,23 @@ public class VialRepository
         return await ReadAllAsync(command);
     }
 
+    /// <summary>
+    /// A user's vials, active and finished: the active ones first (in medication display order),
+    /// then the finished ones, most recently started first.
+    /// </summary>
+    public async Task<IReadOnlyList<VialEntity>> GetForUserAsync(string userId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText =
+            $"{SelectVials} WHERE v.UserId = $userId " +
+            "ORDER BY v.FinishedOn IS NOT NULL, " +
+            "CASE WHEN v.FinishedOn IS NULL THEN m.DisplayOrder END, v.StartedOn DESC, v.FinishedOn DESC";
+        command.Parameters.AddWithValue("$userId", userId);
+        return await ReadAllAsync(command);
+    }
+
     /// <summary>Every user's vials, active and finished (for backup).</summary>
     public async Task<IReadOnlyList<VialEntity>> GetAllAsync()
     {
@@ -60,14 +77,44 @@ public class VialRepository
     }
 
     /// <summary>
-    /// Inserts a vial. Throws <see cref="SqliteException"/> if it is active and the user already
+    /// Inserts a vial as it is, with no history (e.g. on restore, where its events are restored
+    /// separately). Throws <see cref="SqliteException"/> if it is active and the user already
     /// has an active vial of the same medication (see <see cref="IsActiveVialConflict"/>).
     /// </summary>
     public async Task AddAsync(VialEntity entity)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
+        await InsertAsync(connection, null, entity);
+    }
+
+    /// <summary>
+    /// Starts a vial: inserts it and records a Started event, in one transaction. Throws
+    /// <see cref="SqliteException"/> like <see cref="AddAsync"/>.
+    /// </summary>
+    public async Task StartAsync(VialEntity entity, DateTime occurredAt)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        await InsertAsync(connection, transaction, entity);
+        await VialEventRepository.InsertAsync(connection, transaction, new VialEventEntity
+        {
+            VialId = entity.VialId,
+            EventType = VialEventTypes.Started,
+            OccurredAt = occurredAt,
+            InitialAmountMg = entity.InitialAmountMg,
+            InitialVolumeMl = entity.InitialVolumeMl,
+            StartedOn = entity.StartedOn,
+            Notes = entity.Notes,
+        });
+        transaction.Commit();
+    }
+
+    private static async Task InsertAsync(SqliteConnection connection, SqliteTransaction? transaction, VialEntity entity)
+    {
         var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             "INSERT INTO Vials (VialId, UserId, MedicationId, InitialAmountMg, InitialVolumeMl, StartedOn, FinishedOn, RemainingMg, Notes) " +
             "VALUES ($vialId, $userId, $medicationId, $initialAmountMg, $initialVolumeMl, $startedOn, $finishedOn, $remainingMg, $notes)";
@@ -85,13 +132,15 @@ public class VialRepository
 
     /// <summary>
     /// Corrects a vial's contents, start date, remaining amount and note (its medication and user
-    /// don't change).
+    /// don't change), recording the given events in the same transaction.
     /// </summary>
-    public async Task UpdateAsync(VialEntity entity)
+    public async Task UpdateAsync(VialEntity entity, IEnumerable<VialEventEntity>? events = null)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction(deferred: false);
         var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             "UPDATE Vials SET InitialAmountMg = $initialAmountMg, InitialVolumeMl = $initialVolumeMl, " +
             "StartedOn = $startedOn, RemainingMg = $remainingMg, Notes = $notes WHERE VialId = $vialId";
@@ -102,18 +151,38 @@ public class VialRepository
         command.Parameters.AddWithValue("$remainingMg", FormatDecimal(entity.RemainingMg));
         command.Parameters.AddWithValue("$notes", NotesValue(entity.Notes));
         await command.ExecuteNonQueryAsync();
+        foreach (var vialEvent in events ?? [])
+        {
+            await VialEventRepository.InsertAsync(connection, transaction, vialEvent);
+        }
+        transaction.Commit();
     }
 
-    /// <summary>Marks a vial finished on the given date, so it is no longer the active one.</summary>
-    public async Task FinishAsync(Guid vialId, DateOnly finishedOn)
+    /// <summary>
+    /// Marks a vial finished on the given date, so it is no longer the active one, and records a
+    /// Finished event (occurring now unless <paramref name="occurredAt"/> is given), in one transaction.
+    /// </summary>
+    public async Task FinishAsync(Guid vialId, DateOnly finishedOn, DateTime? occurredAt = null)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction(deferred: false);
         var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "UPDATE Vials SET FinishedOn = $finishedOn WHERE VialId = $vialId";
         command.Parameters.AddWithValue("$vialId", vialId.ToString());
         command.Parameters.AddWithValue("$finishedOn", FormatDate(finishedOn));
-        await command.ExecuteNonQueryAsync();
+        if (await command.ExecuteNonQueryAsync() > 0)
+        {
+            await VialEventRepository.InsertAsync(connection, transaction, new VialEventEntity
+            {
+                VialId = vialId,
+                EventType = VialEventTypes.Finished,
+                OccurredAt = occurredAt ?? DateTime.UtcNow,
+                FinishedOn = finishedOn,
+            });
+        }
+        transaction.Commit();
     }
 
     public async Task HardDeleteAsync(VialEntity entity)

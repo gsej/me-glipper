@@ -112,7 +112,7 @@ public class DoseController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Deletes a dose; if it was drawn from a vial that is still active, its amount goes back into the vial.</summary>
+    /// <summary>Deletes a dose as if never taken: if it was drawn from a vial (active or finished), its amount goes back into the vial and it leaves the vial's history.</summary>
     [HttpDelete("{doseId:guid}")]
     public async Task<IActionResult> DeleteDoseRecord(Guid doseId)
     {

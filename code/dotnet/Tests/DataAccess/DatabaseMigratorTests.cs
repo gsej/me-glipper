@@ -20,7 +20,7 @@ public class DatabaseMigratorTests : IDisposable
     {
         DatabaseMigrator.Migrate(ConnectionString);
 
-        TableNames().Should().Contain(new[] { "Doses", "Users", "Medications", "Vials", "UserMedications", "SchemaVersions" });
+        TableNames().Should().Contain(new[] { "Doses", "Users", "Medications", "Vials", "UserMedications", "VialEvents", "SchemaVersions" });
         AppliedScripts().Select(Path.GetFileNameWithoutExtension).Should().Equal(
             "Api.Migrations.0001_InitialSchema",
             "Api.Migrations.0002_AddMedications",
@@ -30,7 +30,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0006_VialHistory",
             "Api.Migrations.0007_VialRemainingAndDoseVial",
             "Api.Migrations.0008_AddUserMedicationPausedAt",
-            "Api.Migrations.0009_AddVialNotes");
+            "Api.Migrations.0009_AddVialNotes",
+            "Api.Migrations.0010_AddVialEvents");
     }
 
     [Fact]
@@ -144,6 +145,41 @@ public class DatabaseMigratorTests : IDisposable
         var unknownVial = () => ExecuteWithForeignKeys(
             "INSERT INTO Doses VALUES ('d2', 'alice', '2025-03-16T08:00:00.0000000Z', 1, '1', 0, NULL, 'nope')");
         unknownVial.Should().Throw<SqliteException>();
+    }
+
+    [Fact]
+    public void Migrate_0010_BackfillsEachVialsStartItsUndeletedDosesAndItsFinish()
+    {
+        // Bring a database to the schema before 0010: migrate fully, then drop VialEvents and
+        // forget 0010, so the next migration runs it again over these vials and doses.
+        DatabaseMigrator.Migrate(ConnectionString);
+        Execute("""
+            DROP TABLE VialEvents;
+            INSERT INTO Vials VALUES ('v1', 'alice', 1, '5', '2', '2025-03-14', '2025-04-11', '3', 'From the pharmacy');
+            INSERT INTO Vials VALUES ('v2', 'alice', 1, '10', '2', '2025-04-11', NULL, '10', NULL);
+            INSERT INTO Doses VALUES ('d1', 'alice', '2025-03-15T08:00:00.0000000Z', 1, '1', 0, NULL, 'v1');
+            INSERT INTO Doses VALUES ('d2', 'alice', '2025-03-22T08:00:00.0000000Z', 1, '1', 1, NULL, 'v1');
+            INSERT INTO Doses VALUES ('d3', 'alice', '2025-04-11T08:00:00.0000000Z', 1, '1', 0, NULL, 'v1');
+            INSERT INTO Doses VALUES ('d4', 'alice', '2025-03-01T08:00:00.0000000Z', 1, '1', 0, NULL, NULL);
+            DELETE FROM SchemaVersions WHERE ScriptName LIKE '%0010_AddVialEvents%';
+            """);
+
+        DatabaseMigrator.Migrate(ConnectionString);
+
+        Strings("""
+            SELECT VialId || ':' || EventType || ':' || OccurredAt || ':' || IFNULL(DoseId, '-') || ':' ||
+                IFNULL(AmountMg, '-')
+            FROM VialEvents
+            ORDER BY VialId, CASE EventType WHEN 'Started' THEN 0 ELSE 1 END, OccurredAt
+            """).Should().Equal(
+            "v1:Started:2025-03-14T00:00:00.0000000Z:-:-",
+            "v1:DoseDrawn:2025-03-15T08:00:00.0000000Z:d1:1",
+            "v1:DoseDrawn:2025-04-11T08:00:00.0000000Z:d3:1",
+            "v1:Finished:2025-04-11T23:59:59.9999999Z:-:-",
+            "v2:Started:2025-04-11T00:00:00.0000000Z:-:-");
+        Strings("SELECT InitialAmountMg || ':' || InitialVolumeMl || ':' || StartedOn || ':' || Notes FROM VialEvents WHERE VialId = 'v1' AND EventType = 'Started'")
+            .Should().Equal("5:2:2025-03-14:From the pharmacy");
+        Strings("SELECT FinishedOn FROM VialEvents WHERE EventType = 'Finished'").Should().Equal("2025-04-11");
     }
 
     /// <summary>

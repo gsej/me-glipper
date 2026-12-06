@@ -9,6 +9,7 @@ namespace Api.Controllers;
 /// <summary>
 /// The user's vials of each medication: what each was made up with (mg in ml), when it was
 /// started and, once used up, when it was finished. At most one vial of a medication is active.
+/// Each change to a vial is also recorded in its history (see <see cref="GetHistory"/>).
 /// </summary>
 [ApiController]
 [Route("api/vials")]
@@ -16,15 +17,18 @@ namespace Api.Controllers;
 public class VialsController : ControllerBase
 {
     private readonly VialRepository _vialRepository;
+    private readonly VialEventRepository _vialEventRepository;
     private readonly MedicationRepository _medicationRepository;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public VialsController(
         VialRepository vialRepository,
+        VialEventRepository vialEventRepository,
         MedicationRepository medicationRepository,
         IHttpContextAccessor httpContextAccessor)
     {
         _vialRepository = vialRepository;
+        _vialEventRepository = vialEventRepository;
         _medicationRepository = medicationRepository;
         _httpContextAccessor = httpContextAccessor;
     }
@@ -35,6 +39,21 @@ public class VialsController : ControllerBase
     [HttpGet]
     public async Task<IEnumerable<VialRecord>> GetActive() =>
         (await _vialRepository.GetActiveAsync(UserId)).Select(ToRecord);
+
+    /// <summary>
+    /// All the user's vials, active and finished, each with its history: active vials first (in
+    /// medication display order), then finished ones, most recently started first.
+    /// </summary>
+    [HttpGet("history")]
+    public async Task<IEnumerable<VialHistoryRecord>> GetHistory()
+    {
+        var userId = UserId;
+        var vials = await _vialRepository.GetForUserAsync(userId);
+        var events = (await _vialEventRepository.GetForUserAsync(userId))
+            .ToLookup(e => e.VialId);
+        return vials.Select(v => new VialHistoryRecord(
+            ToRecord(v), events[v.VialId].Select(ToRecord).ToList()));
+    }
 
     /// <summary>Starts a new vial of a medication. 409 if the user already has an active vial of it.</summary>
     [HttpPost]
@@ -60,7 +79,7 @@ public class VialsController : ControllerBase
         };
         try
         {
-            await _vialRepository.AddAsync(entity);
+            await _vialRepository.StartAsync(entity, DateTime.UtcNow);
         }
         catch (SqliteException e) when (VialRepository.IsActiveVialConflict(e))
         {
@@ -88,12 +107,48 @@ public class VialsController : ControllerBase
             return BadRequest("A vial can't start after the date it was finished.");
         }
 
+        var notes = NormaliseNotes(request.Notes);
+        var corrected =
+            entity.InitialAmountMg != request.InitialAmountMg ||
+            entity.InitialVolumeMl != request.InitialVolumeMl ||
+            entity.StartedOn != request.StartedOn!.Value ||
+            entity.Notes != notes;
+        var remainingSet = entity.RemainingMg != request.RemainingMg!.Value;
+
         entity.InitialAmountMg = request.InitialAmountMg;
         entity.InitialVolumeMl = request.InitialVolumeMl;
         entity.StartedOn = request.StartedOn!.Value;
         entity.RemainingMg = request.RemainingMg!.Value;
-        entity.Notes = NormaliseNotes(request.Notes);
-        await _vialRepository.UpdateAsync(entity);
+        entity.Notes = notes;
+
+        // Record what changed: a correction to the contents, start date or note, and/or a new
+        // remaining amount. Saving with nothing changed records nothing.
+        var now = DateTime.UtcNow;
+        var events = new List<VialEventEntity>();
+        if (corrected)
+        {
+            events.Add(new VialEventEntity
+            {
+                VialId = vialId,
+                EventType = VialEventTypes.Corrected,
+                OccurredAt = now,
+                InitialAmountMg = entity.InitialAmountMg,
+                InitialVolumeMl = entity.InitialVolumeMl,
+                StartedOn = entity.StartedOn,
+                Notes = entity.Notes,
+            });
+        }
+        if (remainingSet)
+        {
+            events.Add(new VialEventEntity
+            {
+                VialId = vialId,
+                EventType = VialEventTypes.RemainingSet,
+                OccurredAt = now,
+                AmountMg = entity.RemainingMg,
+            });
+        }
+        await _vialRepository.UpdateAsync(entity, events);
         return NoContent();
     }
 
@@ -115,7 +170,7 @@ public class VialsController : ControllerBase
             return BadRequest("A vial can't be finished before the date it was started.");
         }
 
-        await _vialRepository.FinishAsync(vialId, request.FinishedOn.Value);
+        await _vialRepository.FinishAsync(vialId, request.FinishedOn.Value, DateTime.UtcNow);
         return NoContent();
     }
 
@@ -125,6 +180,10 @@ public class VialsController : ControllerBase
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
         entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes);
+
+    internal static VialEventRecord ToRecord(VialEventEntity entity) => new(
+        entity.VialEventId, entity.VialId, entity.EventType, entity.OccurredAt, entity.DoseId, entity.AmountMg,
+        entity.InitialAmountMg, entity.InitialVolumeMl, entity.StartedOn, entity.Notes, entity.FinishedOn);
 
     // A blank note is no note, so the returned vial matches what is stored.
     private static string? NormaliseNotes(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes;
