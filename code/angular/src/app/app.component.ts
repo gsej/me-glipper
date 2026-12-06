@@ -18,6 +18,7 @@ import { MedicationPageComponent } from './components/medication-page/medication
 import { MedicationDetailsPageComponent } from './components/medication-details-page/medication-details-page.component';
 import { HistoryPageComponent } from './components/history-page/history-page.component';
 import { VialPageComponent } from './components/vial-page/vial-page.component';
+import { VialHistoryPageComponent } from './components/vial-history-page/vial-history-page.component';
 
 @Component({
   selector: 'app-root',
@@ -28,6 +29,7 @@ import { VialPageComponent } from './components/vial-page/vial-page.component';
     MedicationDetailsPageComponent,
     HistoryPageComponent,
     VialPageComponent,
+    VialHistoryPageComponent,
     PiComponent,
     UpdateBannerComponent,
   ],
@@ -41,7 +43,7 @@ export class AppComponent implements AfterViewInit {
   public apiGitHash: string = '…';
 
   currentPage: number = 0;
-  totalPages: number = 5;
+  totalPages: number = 6;
   startX: number = 0;
 
   // True when the current touch began inside an element marked [data-no-page-swipe] (e.g. a
@@ -51,7 +53,7 @@ export class AppComponent implements AfterViewInit {
 
   isInitialLoad: boolean = true;
 
-  pageNames: string[] = ['overview', 'medication', 'history', 'vial', 'details'];
+  pageNames: string[] = ['overview', 'medication', 'history', 'vial', 'details', 'vial-history'];
 
   @ViewChild('pagesContainer') pagesContainer!: ElementRef;
 

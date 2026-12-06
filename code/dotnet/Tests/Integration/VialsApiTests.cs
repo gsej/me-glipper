@@ -296,7 +296,7 @@ public class VialsApiTests : IDisposable
     }
 
     [Fact]
-    public async Task DeletingADose_FromAFinishedVial_LeavesThatVialAsItIs()
+    public async Task DeletingADose_FromAFinishedVial_PutsItBack()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var vial = await StartAsync(client, "Semaglutide", 5m);
@@ -307,7 +307,7 @@ public class VialsApiTests : IDisposable
         await client.DeleteAsync($"/api/dose/{dose.DoseId}");
 
         var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
-        backup!.Vials.Should().ContainSingle().Which.RemainingMg.Should().Be(4m);
+        backup!.Vials.Should().ContainSingle().Which.RemainingMg.Should().Be(5m);
     }
 
     [Fact]

@@ -1,0 +1,97 @@
+<div class="w-full h-[calc(100%-3rem)] flex flex-col">
+  <h2 class="text-xl font-bold text-blue-500 mb-[18px] text-center pt-2.5">Vial history</h2>
+  <div class="w-full flex-1 overflow-y-auto min-h-0 px-4">
+    @if (loadError) {
+      <div class="text-sm text-red-500 mb-3">Couldn't load the vial history</div>
+    } @else if (loaded && history.length === 0) {
+      <div class="text-sm text-gray-500 text-center">No vials yet</div>
+    }
+
+    @for (item of history; track item.vial.vialId) {
+      <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-3">
+        <button
+          type="button"
+          (click)="toggle(item)"
+          [attr.aria-expanded]="isExpanded(item)"
+          class="w-full text-left p-4 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-lg"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="font-semibold text-gray-800">{{ item.vial.medicationName }}</span>
+            @if (item.vial.finishedOn === null) {
+              <span class="text-sm text-green-600 whitespace-nowrap">
+                Active · {{ days(item) }} {{ days(item) === 1 ? 'day' : 'days' }}
+              </span>
+            } @else {
+              <span class="text-sm text-gray-500 whitespace-nowrap">
+                Finished {{ item.vial.finishedOn | date: 'd MMM y' }}
+              </span>
+            }
+          </div>
+          <div class="text-sm text-gray-600 mt-1">
+            Started {{ item.vial.startedOn | date: 'd MMM y' }} ·
+            {{ item.vial.initialAmountMg | number: '1.0-3' }} mg in
+            {{ item.vial.initialVolumeMl | number: '1.0-3' }} ml
+            ({{ concentration(item) | number: '1.0-3' }} mg/ml)
+          </div>
+          <div class="text-sm text-gray-600">
+            @if (item.vial.finishedOn === null) {
+              {{ item.vial.remainingMg | number: '1.0-3' }} mg left
+            } @else {
+              Lasted {{ days(item) }} {{ days(item) === 1 ? 'day' : 'days' }}
+            }
+          </div>
+          @if (item.vial.notes) {
+            <div class="text-sm text-gray-500 italic mt-1">{{ item.vial.notes }}</div>
+          }
+        </button>
+
+        @if (isExpanded(item)) {
+          <ul class="border-t border-gray-100 px-4 py-2">
+            @for (event of item.events; track event.vialEventId; let i = $index) {
+              <li class="py-1.5 text-sm flex justify-between gap-3 border-b border-gray-50 last:border-b-0">
+                <div>
+                  <div class="text-gray-500 text-xs">
+                    {{ eventDate(event).value | date: eventDate(event).format }}
+                  </div>
+                  <div class="text-gray-800">
+                    @switch (event.eventType) {
+                      @case ('Started') {
+                        Started with {{ event.initialAmountMg | number: '1.0-3' }} mg in
+                        {{ event.initialVolumeMl | number: '1.0-3' }} ml
+                      }
+                      @case ('DoseDrawn') {
+                        Dose drawn, {{ event.amountMg | number: '1.0-3' }} mg
+                      }
+                      @case ('RemainingSet') {
+                        Remaining set to {{ event.amountMg | number: '1.0-3' }} mg
+                      }
+                      @case ('Corrected') {
+                        Corrected to {{ event.initialAmountMg | number: '1.0-3' }} mg in
+                        {{ event.initialVolumeMl | number: '1.0-3' }} ml, started
+                        {{ event.startedOn | date: 'd MMM y' }}
+                        @if (event.notes) {
+                          <span class="text-gray-500 italic">· {{ event.notes }}</span>
+                        }
+                      }
+                      @case ('Finished') {
+                        Finished
+                      }
+                    }
+                  </div>
+                </div>
+                <div class="text-gray-600 whitespace-nowrap text-right">
+                  @let left = remainingAfter(item, i);
+                  @if (left !== null) {
+                    {{ left | number: '1.0-3' }} mg left
+                  } @else {
+                    —
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+  </div>
+</div>
