@@ -54,7 +54,7 @@ public class VialsController : ControllerBase
 
         var entity = new VialEntity(
             Guid.NewGuid(), userId, medication.MedicationId, request.InitialAmountMg, request.InitialVolumeMl,
-            request.StartedOn!.Value)
+            request.StartedOn!.Value, notes: NormaliseNotes(request.Notes))
         {
             MedicationName = medication.Name,
         };
@@ -72,7 +72,7 @@ public class VialsController : ControllerBase
     }
 
     /// <summary>
-    /// Corrects a vial's contents, start date and remaining amount (e.g. after a spillage).
+    /// Corrects a vial's contents, start date, remaining amount (e.g. after a spillage) and note.
     /// Finished vials can be corrected too.
     /// </summary>
     [HttpPut("{vialId:guid}")]
@@ -92,6 +92,7 @@ public class VialsController : ControllerBase
         entity.InitialVolumeMl = request.InitialVolumeMl;
         entity.StartedOn = request.StartedOn!.Value;
         entity.RemainingMg = request.RemainingMg!.Value;
+        entity.Notes = NormaliseNotes(request.Notes);
         await _vialRepository.UpdateAsync(entity);
         return NoContent();
     }
@@ -123,5 +124,8 @@ public class VialsController : ControllerBase
 
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
-        entity.StartedOn, entity.FinishedOn, entity.RemainingMg);
+        entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes);
+
+    // A blank note is no note, so the returned vial matches what is stored.
+    private static string? NormaliseNotes(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes;
 }
