@@ -29,7 +29,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0005_AddUserMedications",
             "Api.Migrations.0006_VialHistory",
             "Api.Migrations.0007_VialRemainingAndDoseVial",
-            "Api.Migrations.0008_AddUserMedicationPausedAt");
+            "Api.Migrations.0008_AddUserMedicationPausedAt",
+            "Api.Migrations.0009_AddVialNotes");
     }
 
     [Fact]
@@ -113,7 +114,8 @@ public class DatabaseMigratorTests : IDisposable
     {
         // Bring a database to the schema before 0007: migrate fully, then remove what 0007 added
         // (Doses is rebuilt as 0003 left it, since a referencing column can't be dropped) and
-        // forget 0007, so the next migration runs it again.
+        // forget 0007, so the next migration runs it again. 0009's Vials.Notes comes after
+        // RemainingMg, so it is dropped and 0009 forgotten too.
         DatabaseMigrator.Migrate(ConnectionString);
         Execute("""
             DROP TABLE Doses;
@@ -126,10 +128,12 @@ public class DatabaseMigratorTests : IDisposable
                 Deleted INTEGER NOT NULL DEFAULT 0,
                 Notes TEXT
             );
+            ALTER TABLE Vials DROP COLUMN Notes;
             ALTER TABLE Vials DROP COLUMN RemainingMg;
             INSERT INTO Vials VALUES ('v1', 'alice', 1, '5.5', '2', '2025-03-14', NULL);
             INSERT INTO Doses VALUES ('d1', 'alice', '2025-03-15T08:00:00.0000000Z', 1, '1', 0, NULL);
-            DELETE FROM SchemaVersions WHERE ScriptName LIKE '%0007_VialRemainingAndDoseVial%';
+            DELETE FROM SchemaVersions WHERE ScriptName LIKE '%0007_VialRemainingAndDoseVial%'
+                OR ScriptName LIKE '%0009_AddVialNotes%';
             """);
 
         DatabaseMigrator.Migrate(ConnectionString);

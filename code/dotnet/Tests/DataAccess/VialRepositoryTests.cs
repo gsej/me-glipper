@@ -45,6 +45,20 @@ public class VialRepositoryTests : IDisposable
         vial.FinishedOn.Should().Be(Finished);
         // Not given a remaining amount, a vial is full.
         vial.RemainingMg.Should().Be(10.5m);
+        vial.Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AddThenUpdate_RoundTripsTheNote_AndStoresABlankNoteAsNone()
+    {
+        var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, notes: "From the pharmacy");
+        await _repository.AddAsync(vial);
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Notes.Should().Be("From the pharmacy");
+
+        vial.Notes = "  ";
+        await _repository.UpdateAsync(vial);
+
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Notes.Should().BeNull();
     }
 
     [Fact]

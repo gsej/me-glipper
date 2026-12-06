@@ -20,14 +20,18 @@ export interface Vial {
   // How much medication is left (mg): reduced by each dose drawn from the vial, and editable.
   // May be negative if more has been recorded than the vial was made up with.
   remainingMg: number;
+  // An optional free-text note (e.g. where the vial came from), or null.
+  notes: string | null;
 }
 
-/** A vial's contents and start date, as entered when starting or correcting it. */
+/** A vial's contents, start date and note, as entered when starting or correcting it. */
 export interface VialContents {
   initialAmountMg: number;
   initialVolumeMl: number;
   // yyyy-MM-dd.
   startedOn: string;
+  // Blank or null for no note.
+  notes: string | null;
 }
 
 /** A correction to a vial: its contents and start date, and how much is left (0 or more). */

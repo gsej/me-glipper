@@ -145,10 +145,12 @@ public class BackupApiTests : IDisposable
         var finished = await StartVialAsync(alice, "Semaglutide", 5m);
         await alice.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 4, 1)));
         var active = await StartVialAsync(alice, "Semaglutide", 6m);
+        await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(6m, 2m, Started, 6m, "From the pharmacy"));
         await StartVialAsync(bob, "Tirzepatide", 10m);
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
         backup!.Vials.Should().HaveCount(3);
         backup.Vials.Should().ContainSingle(v => v.FinishedOn == new DateOnly(2025, 4, 1));
+        backup.Vials.Should().ContainSingle(v => v.Notes == "From the pharmacy");
 
         // Change a vial, then restore the backup: the vials go back to how they were.
         await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1), 3m));

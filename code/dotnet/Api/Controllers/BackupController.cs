@@ -128,7 +128,8 @@ public class BackupController : ControllerBase
                 vial.InitialVolumeMl,
                 vial.StartedOn,
                 vial.FinishedOn,
-                vial.RemainingMg));
+                vial.RemainingMg,
+                vial.Notes));
         }
         foreach (var doseRecord in backup.DoseRecords)
         {

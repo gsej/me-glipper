@@ -170,6 +170,38 @@ public class VialsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task StartThenUpdate_SavesTheNote_AndABlankNoteIsNone()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        var start = await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Semaglutide", 5m, 2m, Started, "From the pharmacy"));
+        var vial = (await start.Content.ReadFromJsonAsync<VialRecord>())!;
+        vial.Notes.Should().Be("From the pharmacy");
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Notes.Should().Be("From the pharmacy");
+
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, "Second batch"));
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Notes.Should().Be("Second batch");
+
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, " "));
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StartOrUpdate_WithANoteOver200Characters_ReturnsBadRequest()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        var longNote = new string('x', 201);
+
+        var start = await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Tirzepatide", 5m, 2m, Started, longNote));
+        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, longNote));
+
+        start.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Notes.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Start_ANewVialIsFull()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
