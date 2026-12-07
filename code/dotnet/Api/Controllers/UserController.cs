@@ -13,19 +13,32 @@ public record UserDetails(string UserId, bool IsAdmin)
 
 public record UpdateUserRequest(bool IsAdmin);
 
+/// <summary>A user's dosing interval for one medication, as an admin sees it.</summary>
+public record UserMedicationSetting(
+    string MedicationName,
+    double DefaultDosingIntervalDays,
+    int? DosingIntervalDays);
+
 /// <summary>
-/// The calling user (<c>/api/me</c>), and, for admins only, every user (<c>/api/users</c>).
-/// Users are created by authenticating (see <see cref="ApiKeyAuthFilter"/>), not here.
+/// The calling user (<c>/api/me</c>), and, for admins only, every user (<c>/api/users</c>) and
+/// each user's dosing intervals. Users are created by authenticating (see <see cref="ApiKeyAuthFilter"/>), not here.
 /// </summary>
 [ApiController]
 [ServiceFilter(typeof(ApiKeyAuthFilter))]
 public class UserController : ControllerBase
 {
     private readonly UserRepository _userRepository;
+    private readonly MedicationRepository _medicationRepository;
+    private readonly UserMedicationRepository _userMedicationRepository;
 
-    public UserController(UserRepository userRepository)
+    public UserController(
+        UserRepository userRepository,
+        MedicationRepository medicationRepository,
+        UserMedicationRepository userMedicationRepository)
     {
         _userRepository = userRepository;
+        _medicationRepository = medicationRepository;
+        _userMedicationRepository = userMedicationRepository;
     }
 
     private string UserId => (string)HttpContext.Items[ApiKeyAuthFilter.UserIdKeyname]!;
@@ -56,5 +69,46 @@ public class UserController : ControllerBase
             return NotFound();
 
         return UserDetails.From(entity);
+    }
+
+    /// <summary>The user's dosing interval for every medication, in display order.</summary>
+    [HttpGet("/api/users/{userId}/medications")]
+    [ServiceFilter(typeof(AdminFilter))]
+    public async Task<ActionResult<IEnumerable<UserMedicationSetting>>> GetMedications(string userId)
+    {
+        if (await _userRepository.GetByIdAsync(userId) == null)
+            return NotFound();
+
+        var settings = (await _userMedicationRepository.GetAllAsync(userId))
+            .ToDictionary(s => s.MedicationId);
+
+        return Ok((await _medicationRepository.GetAllAsync())
+            .Select(m => new UserMedicationSetting(
+                m.Name,
+                m.DefaultDosingIntervalDays,
+                settings.TryGetValue(m.MedicationId, out var setting) ? setting.DosingIntervalDays : null)));
+    }
+
+    /// <summary>
+    /// Sets the user's whole-day dosing interval override, or null to use the default. Never pauses
+    /// or resumes the medication.
+    /// </summary>
+    [HttpPut("/api/users/{userId}/medications/{medicationName}/dosing-interval")]
+    [ServiceFilter(typeof(AdminFilter))]
+    public async Task<IActionResult> PutDosingInterval(
+        string userId,
+        string medicationName,
+        [FromBody] UpdateDosingIntervalRequest request)
+    {
+        if (await _userRepository.GetByIdAsync(userId) == null)
+            return NotFound();
+
+        var medication = await _medicationRepository.GetByNameAsync(medicationName);
+        if (medication == null)
+            return BadRequest($"Unknown medication '{medicationName}'.");
+
+        await _userMedicationRepository.UpsertAsync(
+            new UserMedicationEntity(userId, medication.MedicationId, request.DosingIntervalDays));
+        return NoContent();
     }
 }

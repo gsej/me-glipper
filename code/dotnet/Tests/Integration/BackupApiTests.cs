@@ -255,16 +255,17 @@ public class BackupApiTests : IDisposable
         var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
         await alice.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
-        await bob.PutAsJsonAsync(
-            "/api/medications/Tirzepatide/dosing-interval", new UpdateDosingIntervalRequest(null));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
         await bob.PutAsync("/api/medications/Tirzepatide/pause", null);
+        await alice.PutAsJsonAsync(
+            $"/api/users/{ApiTestFactory.BobUserId}/medications/Tirzepatide/dosing-interval",
+            new UpdateDosingIntervalRequest(null));
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
         backup!.UserMedications.Should().HaveCount(2);
         backup.UserMedications.Should().Contain(s => s.UserId == ApiTestFactory.BobUserId && s.PausedAt != null);
 
         await alice.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(14));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(14));
         var restore = await alice.PostAsJsonAsync("/api/backup/restore", backup);
 
         restore.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -279,7 +280,7 @@ public class BackupApiTests : IDisposable
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         await client.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
 
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
             new[] { new User(ApiTestFactory.AliceUserId) },
@@ -295,7 +296,7 @@ public class BackupApiTests : IDisposable
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
         await client.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
 
         var response = await client.PostAsJsonAsync("/api/backup/restore", new Backup(
             new[] { new User(ApiTestFactory.AliceUserId) },

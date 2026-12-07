@@ -23,9 +23,11 @@
         <app-vial-page></app-vial-page>
       </div>
 
-      <div class="w-full flex-shrink-0 h-full">
-        <app-medication-details-page></app-medication-details-page>
-      </div>
+      @if (isAdmin) {
+        <div class="w-full flex-shrink-0 h-full">
+          <app-medication-details-page></app-medication-details-page>
+        </div>
+      }
 
       <div class="w-full flex-shrink-0 h-full">
         <app-vial-history-page></app-vial-history-page>
@@ -44,10 +46,15 @@
           <!-- Padding around each dot gives a larger click target without changing its look. -->
           <div class="px-1.5 py-3 cursor-pointer" (click)="goToPage(i)">
             <div
+              class="w-2.5 h-2.5 rounded-full transition-colors duration-300"
               [class]="
-                currentPage === i
-                  ? 'w-2.5 h-2.5 rounded-full bg-blue-500 transition-colors duration-300'
-                  : 'w-2.5 h-2.5 rounded-full bg-gray-300 transition-colors duration-300'
+                isAdminOnly(i)
+                  ? currentPage === i
+                    ? 'bg-amber-500'
+                    : 'bg-amber-200'
+                  : currentPage === i
+                    ? 'bg-blue-500'
+                    : 'bg-gray-300'
               "
             ></div>
           </div>
