@@ -30,6 +30,12 @@
       <div class="w-full flex-shrink-0 h-full">
         <app-vial-history-page></app-vial-history-page>
       </div>
+
+      @if (isAdmin) {
+        <div class="w-full flex-shrink-0 h-full">
+          <app-admin-page [currentUserId]="currentUserId"></app-admin-page>
+        </div>
+      }
     </div>
 
     <div class="flex justify-center h-12 w-full absolute bottom-0">

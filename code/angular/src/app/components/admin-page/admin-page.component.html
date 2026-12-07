@@ -1,0 +1,38 @@
+<div class="w-full h-[calc(100%-3rem)] flex flex-col">
+  <h2 class="text-xl font-bold text-blue-500 mb-[18px] text-center pt-2.5">Users</h2>
+  <div class="w-full flex-1 overflow-y-auto min-h-0 px-4">
+    <ul class="divide-y divide-gray-200 border border-gray-200 rounded-md">
+      @for (row of rows; track row.user.userId) {
+        <li class="flex items-center justify-between gap-2 px-3 py-2">
+          <span class="font-medium">{{ row.user.userId }}</span>
+          <span class="flex items-center gap-3">
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                [name]="'isAdmin-' + row.user.userId"
+                [(ngModel)]="row.isAdmin"
+                [disabled]="isSelf(row)"
+              />
+              Admin
+            </label>
+            @if (isChanged(row)) {
+              <button
+                type="button"
+                (click)="save(row)"
+                [disabled]="busy"
+                class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
+              >
+                Save
+              </button>
+            }
+          </span>
+        </li>
+      }
+    </ul>
+    <p class="mt-2 text-xs text-gray-400 text-center">You can't remove your own admin rights.</p>
+
+    @if (message) {
+      <div class="mt-2 mb-4 text-sm text-gray-600 text-center">{{ message }}</div>
+    }
+  </div>
+</div>

@@ -37,6 +37,16 @@ The API reads and writes a SQLite database file that lives outside the repo in a
 
 The schema is created and changed by numbered SQL migrations in `code/dotnet/Api/Migrations/`, which the API runs on startup (DbUp). The medications the app knows about, with their dosing intervals and pharmacokinetic values, are reference data seeded by those migrations; see `docs/medications.md`.
 
+## Admin users
+
+Admins see a 7th page, **Users**, where they can make other users admins (or not). The
+first admin is set by `Admin__InitialUser` in `ansible/secrets/.env`, e.g.
+`Admin__InitialUser=gsej`. At startup, if no user is an admin, the API makes that user
+one (creating their user row if needed). Once any admin exists the setting does nothing,
+so it only matters for a new database, or one where every admin has been removed (a
+restart then restores it). In local development `appsettings.Development.json` makes
+`ApiUser` the initial admin.
+
 ## Deployment
 
 Both parts are deployed to a **Proxmox** LXC as Infrastructure-as-Code:

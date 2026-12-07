@@ -24,6 +24,14 @@ public class ApiTestFactory : WebApplicationFactory<Program>
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"me-glipper-tests-{Guid.NewGuid():N}.db");
 
+    private readonly string? _initialAdmin;
+
+    /// <param name="initialAdmin">The Admin:InitialUser setting; alice by default, null for none.</param>
+    public ApiTestFactory(string? initialAdmin = AliceUserId)
+    {
+        _initialAdmin = initialAdmin;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Added after the app's own sources, so these win over appsettings.json.
@@ -33,6 +41,7 @@ public class ApiTestFactory : WebApplicationFactory<Program>
             {
                 ["SqliteConnectionString"] = $"Data Source={_dbPath}",
                 ["ApiKeys"] = ApiKeys,
+                [Api.InitialAdmin.ConfigKey] = _initialAdmin,
             });
         });
     }
