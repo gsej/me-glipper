@@ -19,6 +19,8 @@ import { MedicationDetailsPageComponent } from './components/medication-details-
 import { HistoryPageComponent } from './components/history-page/history-page.component';
 import { VialPageComponent } from './components/vial-page/vial-page.component';
 import { VialHistoryPageComponent } from './components/vial-history-page/vial-history-page.component';
+import { AdminPageComponent } from './components/admin-page/admin-page.component';
+import { CurrentUserService } from './services/current-user.service';
 
 @Component({
   selector: 'app-root',
@@ -30,6 +32,7 @@ import { VialHistoryPageComponent } from './components/vial-history-page/vial-hi
     HistoryPageComponent,
     VialPageComponent,
     VialHistoryPageComponent,
+    AdminPageComponent,
     PiComponent,
     UpdateBannerComponent,
   ],
@@ -55,6 +58,10 @@ export class AppComponent implements AfterViewInit {
 
   pageNames: string[] = ['overview', 'medication', 'history', 'vial', 'details', 'vial-history'];
 
+  // Set from /api/me. Admins get a 7th page, 'admin', at the end.
+  currentUserId = '';
+  isAdmin = false;
+
   @ViewChild('pagesContainer') pagesContainer!: ElementRef;
 
   public swaggerUrl: string = '';
@@ -62,6 +69,7 @@ export class AppComponent implements AfterViewInit {
   constructor(
     settingsService: SettingsService,
     healthService: HealthService,
+    currentUserService: CurrentUserService,
     private router: Router,
     private route: ActivatedRoute,
   ) {
@@ -72,6 +80,32 @@ export class AppComponent implements AfterViewInit {
       next: (hash) => (this.apiGitHash = hash),
       error: () => (this.apiGitHash = 'unknown'),
     });
+
+    currentUserService.load().subscribe({
+      next: (user) => {
+        this.currentUserId = user.userId;
+        if (user.isAdmin) {
+          this.showAdminPage();
+        }
+      },
+      // No key yet, or the API is unreachable: just the normal pages.
+      error: () => {},
+    });
+  }
+
+  private showAdminPage() {
+    this.isAdmin = true;
+    this.pageNames = [...this.pageNames, 'admin'];
+    this.totalPages = this.pageNames.length;
+    // A deep link to ?page=admin arrived before we knew this user is an admin.
+    if (this.route.snapshot.queryParamMap.get('page') === 'admin') {
+      this.currentPage = this.pageNames.indexOf('admin');
+      // Wait for the admin page to render before moving to it.
+      setTimeout(() => {
+        this.disableTransitionTemporarily();
+        this.updatePagePosition();
+      });
+    }
   }
 
   ngAfterViewInit() {

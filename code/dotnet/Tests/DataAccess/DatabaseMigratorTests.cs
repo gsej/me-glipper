@@ -31,7 +31,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0007_VialRemainingAndDoseVial",
             "Api.Migrations.0008_AddUserMedicationPausedAt",
             "Api.Migrations.0009_AddVialNotes",
-            "Api.Migrations.0010_AddVialEvents");
+            "Api.Migrations.0010_AddVialEvents",
+            "Api.Migrations.0011_AddUserIsAdmin");
     }
 
     [Fact]
@@ -43,6 +44,16 @@ public class DatabaseMigratorTests : IDisposable
         DatabaseMigrator.Migrate(ConnectionString);
 
         AppliedScripts().Should().Equal(afterFirst);
+    }
+
+    [Fact]
+    public void Migrate_0011_LeavesExistingUsersAsNonAdmins()
+    {
+        CreatePreDbUpDatabase("");
+
+        DatabaseMigrator.Migrate(ConnectionString);
+
+        Strings("SELECT UserId || ':' || IsAdmin FROM Users").Should().Equal("alice:0");
     }
 
     [Fact]

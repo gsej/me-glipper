@@ -37,7 +37,7 @@ public class BackupController : ControllerBase
     public async Task<Backup> GetBackup()
     {
         var users = (await _userRepository.GetAllAsync())
-            .Select(entity => new User(entity.UserId));
+            .Select(entity => new User(entity.UserId, entity.IsAdmin));
 
         var doseRecords = (await _doseRepository.GetAllAsync())
             .Select(entity => new DoseRecord(
@@ -109,6 +109,10 @@ public class BackupController : ControllerBase
         if (danglingEvents.Count > 0)
             return BadRequest($"Vial events refer to vials or doses not in the backup: {string.Join(", ", danglingEvents)}.");
 
+        // Backups from before admins existed have no isAdmin; those users keep their current flag.
+        var currentAdminFlags = (await _userRepository.GetAllAsync())
+            .ToDictionary(entity => entity.UserId, entity => entity.IsAdmin);
+
         // Wipe everything, then re-insert users before their dependent records. Vial events refer
         // to vials and doses, and doses to vials, so they are deleted in that order and inserted
         // in the reverse.
@@ -132,7 +136,8 @@ public class BackupController : ControllerBase
 
         foreach (var user in backup.Users)
         {
-            await _userRepository.AddAsync(new UserEntity(user.UserId));
+            var isAdmin = user.isAdmin ?? currentAdminFlags.GetValueOrDefault(user.UserId);
+            await _userRepository.AddAsync(new UserEntity(user.UserId, isAdmin));
         }
         foreach (var vial in vials)
         {

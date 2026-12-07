@@ -28,6 +28,7 @@ public class Program
         builder.Services.AddControllers();
         builder.Services.AddSingleton<ApiKeyStore>();
         builder.Services.AddScoped<ApiKeyAuthFilter>();
+        builder.Services.AddScoped<AdminFilter>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen(s =>
@@ -102,6 +103,8 @@ public class Program
         // Validate the API key configuration at startup so a bad config fails the deploy
         // rather than the first request that hits an authenticated endpoint.
         app.Services.GetRequiredService<ApiKeyStore>();
+
+        InitialAdmin.Ensure(app);
 
         app.UseSwagger();
         app.UseSwaggerUI();

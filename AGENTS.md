@@ -88,6 +88,15 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   `userMedications` backup section preserves these settings (including explicit nulls).
 - **API-key auth** via the `X-API-Key` header (`ApiKeyAuthFilter`); keys come from
   the `ApiKeys` config value. Every request is scoped to the key's `UserId`.
+- **Users and admins.** A `Users` row (`UserId`, `IsAdmin`) is created the first time a
+  key's user authenticates. `GET /api/me` returns the caller. Admins also get
+  `GET /api/users` and `PUT /api/users/{userId}` (the admin flag; `AdminFilter` answers 403
+  to anyone else); an admin can't remove their own admin flag. The first admin comes from
+  `Admin__InitialUser`, applied at startup after the migrations, only while no user is an
+  admin (`InitialAdmin.cs`). Backups include `isAdmin`; older backups without it keep the
+  current flags. The frontend shows admins a 7th page, `admin` (`components/admin-page/`).
+  Users can't be created from the UI; that still needs an API key in config. Same design
+  as me-tracker.
 - **Per-user isolation** is a real invariant — repositories filter by `userId`;
   one user must never read another's data. Keep it covered by tests.
 - **Doses are soft-deleted** (a `Deleted` flag); normal reads exclude them, the
