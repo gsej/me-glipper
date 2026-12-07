@@ -31,7 +31,7 @@ Ongoing work and known issues are tracked in `TODO`.
 | Backend API | .NET 10 (ASP.NET Core) | `code/dotnet/Api/` |
 | Database | SQLite, schema managed by DbUp migrations | mounted from a private directory outside the repo |
 
-Both run on a home server, each in its own Docker container: the API, and nginx serving the built Angular app. A reverse proxy (the `home-proxy` repo) serves them together at `https://me-glipper.gsej.co.uk`, sending `/api/*` to the API and everything else to the frontend.
+Both run on a home server, each in its own Docker container: the API, and nginx serving the built Angular app. A reverse proxy (the `hosted-caddy` repo) serves them together at `https://me-glipper.gsej.co.uk`, sending `/api/*` to the API and everything else to the frontend.
 
 The API reads and writes a SQLite database file that lives outside the repo in a private directory, which also holds secrets via a `.env` file.
 
@@ -75,7 +75,7 @@ To deploy, push to `master` (the box builds from its own clone), then run:
   `http://localhost:5200` and shows `local` as the UI version in the π settings
   modal.
 
-The proxy in `home-proxy` is what makes them public; nothing on this box is
+The proxy in `hosted-caddy` is what makes them public; nothing on this box is
 exposed to the internet directly.
 
 Because `docker-compose.yml` uses those absolute paths, it is a
