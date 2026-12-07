@@ -14,13 +14,8 @@ import {
 import { DoseService } from '../../services/dose.service';
 import { MedicationService } from '../../services/medication.service';
 
-/** Headroom above a drug's all-time peak, so the line doesn't touch the top of the chart. */
-const Y_HEADROOM = 1.05;
-
-/** A series plus what's needed to scale, order and hide its chart. */
+/** A series plus what's needed to order and hide its chart. */
 interface ChartSeries extends DrugLevelSeries {
-  /** Fixed y-axis maximum (all-time peak plus headroom), or null to auto-scale. */
-  yMax: number | null;
   /**
    * Unix seconds of the last point up to now at or above EFFECTIVELY_ZERO_MG; every later point
    * up to now is effectively zero. Null while the drug is still active (above it now). The
@@ -128,7 +123,6 @@ export class DrugLevelsChartsComponent implements OnInit {
     }
 
     const prepared = series.map((s): ChartSeries => {
-      const peak = s.amountsMg.reduce((max, a) => Math.max(max, a), 0);
       let lastAbove = -1;
       for (let i = nowIndex; i >= 0; i--) {
         if (s.amountsMg[i] >= EFFECTIVELY_ZERO_MG) {
@@ -139,7 +133,6 @@ export class DrugLevelsChartsComponent implements OnInit {
       const active = lastAbove >= 0 && lastAbove === nowIndex;
       return {
         ...s,
-        yMax: peak > 0 ? peak * Y_HEADROOM : null,
         zeroSinceSecs: active ? null : lastAbove >= 0 ? xs[lastAbove] : (xs[0] ?? 0),
         nowMg: s.amountsMg[nowIndex] ?? 0,
       };
