@@ -7,7 +7,7 @@ Terraform workspaces (see below).
 
 ## Design
 
-- **Unprivileged LXC** — the API is internet-facing (through home-proxy) and
+- **Unprivileged LXC** — the API is internet-facing (through hosted-caddy) and
   needs no device passthrough, so unprivileged gives stronger isolation.
   `nesting`+`keyctl` are still needed for Docker-in-LXC.
 - **root@pam auth** — the provider authenticates with username/password, not an

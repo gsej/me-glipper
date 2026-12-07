@@ -28,7 +28,7 @@ services:
       - /opt/me-glipper-data/database:/app/database
     restart: always
 
-  # The Angular frontend, served by nginx. home-proxy sends /api/* on
+  # The Angular frontend, served by nginx. hosted-caddy sends /api/* on
   # me-glipper.gsej.co.uk to the api service above and everything else here.
   web:
     build:

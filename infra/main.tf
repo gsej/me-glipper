@@ -19,7 +19,7 @@ resource "proxmox_virtual_environment_container" "meglipper" {
   node_name = var.proxmox_node
   vm_id     = var.container_id
 
-  # Unprivileged: this is an internet-facing service (through the home-proxy
+  # Unprivileged: this is an internet-facing service (through the hosted-caddy
   # reverse proxy) and it needs no device passthrough, so the stronger isolation of an unprivileged
   # container is the right call. nesting + keyctl are still needed for
   # Docker-in-LXC (both require root@pam auth — see providers.tf).

@@ -1,6 +1,6 @@
 # Frontend image for the Proxmox LXC: builds the Angular app and serves it with nginx.
 #
-# Served on the same origin as the API (home-proxy routes /api/* to the API and
+# Served on the same origin as the API (hosted-caddy routes /api/* to the API and
 # everything else here), so API_URL is baked in as '' and the app calls /api/...
 # relative to wherever it was loaded from.
 FROM node:22 AS build

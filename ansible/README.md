@@ -57,7 +57,7 @@ On the LAN:
 ## Public exposure
 
 Nothing on this box is exposed to the internet directly. The reverse proxy in
-the `home-proxy` repo (LXC `.227`) serves `https://me-glipper.gsej.co.uk`: it
+the `hosted-caddy` repo (LXC `.227`) serves `https://me-glipper.gsej.co.uk`: it
 sends `/api/*` to port 5200 and everything else to port 5201, so the frontend
 and the API share one origin. The frontend is built with an empty API URL, so it
 calls `/api/...` on whichever site served it.
