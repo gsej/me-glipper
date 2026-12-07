@@ -27,7 +27,7 @@ export class MedicationService {
   private apiUrl: string;
   private medications$: Observable<Medication[]> | null = null;
 
-  // Fires after this user changes an interval or pauses/resumes, so next-dose views can reload.
+  // Fires after this user's interval changes or they pause/resume, so next-dose views can reload.
   private medicationSettingsChangedSubject = new Subject<void>();
   public medicationSettingsChanged$ =
     this.medicationSettingsChangedSubject.asObservable();
@@ -53,40 +53,29 @@ export class MedicationService {
     return this.medications$;
   }
 
-  /** Saves a positive whole-day override, or null to use the medication's default. */
-  saveDosingInterval(
-    medicationName: string,
-    dosingIntervalDays: number | null,
-  ): Observable<void> {
-    return this.http
-      .put<void>(
-        `${this.apiUrl}/api/medications/${encodeURIComponent(medicationName)}/dosing-interval`,
-        { dosingIntervalDays },
-      )
-      .pipe(
-        tap(() => this.settingsChanged()),
-      );
-  }
-
   /** Pauses the medication from now: its next-dose reminder is hidden until resumed or dosed. */
   pauseMedication(medicationName: string): Observable<void> {
     return this.http
       .put<void>(this.pauseUrl(medicationName), null)
-      .pipe(tap(() => this.settingsChanged()));
+      .pipe(tap(() => this.notifySettingsChanged()));
   }
 
   /** Resumes a paused medication. */
   resumeMedication(medicationName: string): Observable<void> {
     return this.http
       .delete<void>(this.pauseUrl(medicationName))
-      .pipe(tap(() => this.settingsChanged()));
+      .pipe(tap(() => this.notifySettingsChanged()));
   }
 
   private pauseUrl(medicationName: string): string {
     return `${this.apiUrl}/api/medications/${encodeURIComponent(medicationName)}/pause`;
   }
 
-  private settingsChanged(): void {
+  /**
+   * Drops the cached list and tells next-dose views to reload. Called after this user's settings
+   * change, here or elsewhere (e.g. an admin saving their own interval on the Users page).
+   */
+  notifySettingsChanged(): void {
     this.medications$ = null;
     this.medicationSettingsChangedSubject.next();
   }

@@ -3,29 +3,79 @@
   <div class="w-full flex-1 overflow-y-auto min-h-0 px-4">
     <ul class="divide-y divide-gray-200 border border-gray-200 rounded-md">
       @for (row of rows; track row.user.userId) {
-        <li class="flex items-center justify-between gap-2 px-3 py-2">
-          <span class="font-medium">{{ row.user.userId }}</span>
-          <span class="flex items-center gap-3">
-            <label class="flex items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                [name]="'isAdmin-' + row.user.userId"
-                [(ngModel)]="row.isAdmin"
-                [disabled]="isSelf(row)"
-              />
-              Admin
-            </label>
-            @if (isChanged(row)) {
-              <button
-                type="button"
-                (click)="save(row)"
-                [disabled]="busy"
-                class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
-              >
-                Save
-              </button>
-            }
-          </span>
+        <li class="px-3 py-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium">{{ row.user.userId }}</span>
+            <span class="flex items-center gap-3">
+              <label class="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  [name]="'isAdmin-' + row.user.userId"
+                  [(ngModel)]="row.isAdmin"
+                  [disabled]="isSelf(row)"
+                />
+                Admin
+              </label>
+              @if (isChanged(row)) {
+                <button
+                  type="button"
+                  (click)="save(row)"
+                  [disabled]="busy"
+                  class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
+                >
+                  Save
+                </button>
+              }
+            </span>
+          </div>
+
+          @if (row.intervals.length > 0) {
+            <div class="mt-2 text-xs text-gray-500">Dosing interval (days)</div>
+            <ul class="mt-1 space-y-1.5">
+              @for (interval of row.intervals; track interval.setting.medicationName) {
+                <li class="flex items-center gap-2 text-sm">
+                  <span class="flex-1 min-w-0">
+                    <span class="text-gray-700">{{ interval.setting.medicationName }}</span>
+                    <span class="block text-xs text-gray-400">
+                      @if (interval.setting.dosingIntervalDays === null) {
+                        default {{ daysText(interval.setting.defaultDosingIntervalDays) }}
+                      } @else {
+                        custom {{ daysText(interval.setting.dosingIntervalDays) }}
+                      }
+                    </span>
+                  </span>
+                  <input
+                    type="number"
+                    [name]="'interval-' + row.user.userId + '-' + interval.setting.medicationName"
+                    [attr.aria-label]="interval.setting.medicationName + ' dosing interval for ' + row.user.userId"
+                    [(ngModel)]="interval.input"
+                    [placeholder]="interval.setting.defaultDosingIntervalDays"
+                    [class.border-red-500]="!isValidInterval(interval)"
+                    class="w-16 px-2 py-1 border border-gray-300 rounded-md text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    step="1"
+                    min="1"
+                    inputmode="numeric"
+                  />
+                  <button
+                    type="button"
+                    (click)="saveInterval(row, interval)"
+                    [disabled]="busy || !canSaveInterval(interval)"
+                    class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    (click)="useDefaultInterval(row, interval)"
+                    [disabled]="busy || interval.setting.dosingIntervalDays === null"
+                    class="text-sm bg-white text-gray-700 border border-gray-300 py-1 px-2 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Default
+                  </button>
+                </li>
+              }
+            </ul>
+          }
         </li>
       }
     </ul>

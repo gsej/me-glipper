@@ -150,7 +150,7 @@ public class LevelsApiTests : IDisposable
         await bob.PostAsJsonAsync("/api/dose",
             new CreateDoseRequest(latest, "Semaglutide", 1.0m));
         await alice.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(10));
 
         var aliceResponse = await alice.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
         var bobResponse = await bob.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
@@ -163,7 +163,7 @@ public class LevelsApiTests : IDisposable
         unaffected.NextDueAt.Should().BeCloseTo(latest.AddDays(7), TimeSpan.FromMilliseconds(1));
 
         await alice.PutAsJsonAsync(
-            "/api/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(null));
+            $"/api/users/{ApiTestFactory.AliceUserId}/medications/Semaglutide/dosing-interval", new UpdateDosingIntervalRequest(null));
         var restored = await alice.GetFromJsonAsync<NextDosesResponse>("/api/levels/next-doses");
         restored!.NextDoses.Should().ContainSingle().Which.IntervalDays.Should().Be(7);
     }

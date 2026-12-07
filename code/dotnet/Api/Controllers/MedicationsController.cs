@@ -46,23 +46,6 @@ public class MedicationsController : ControllerBase
                 settings.TryGetValue(m.MedicationId, out var paused) ? paused.PausedAt : null));
     }
 
-    /// <summary>Sets the user's whole-day dosing interval override, or null to use the default.</summary>
-    [HttpPut("{medicationName}/dosing-interval")]
-    public async Task<IActionResult> PutDosingInterval(
-        string medicationName,
-        [FromBody] UpdateDosingIntervalRequest request)
-    {
-        var medication = await _medicationRepository.GetByNameAsync(medicationName);
-        if (medication == null)
-        {
-            return BadRequest($"Unknown medication '{medicationName}'.");
-        }
-
-        await _userMedicationRepository.UpsertAsync(
-            new UserMedicationEntity(UserId, medication.MedicationId, request.DosingIntervalDays));
-        return NoContent();
-    }
-
     /// <summary>
     /// Pauses the medication for the user from now: its next-dose reminder is hidden until the
     /// user resumes it or records a new dose of it.
