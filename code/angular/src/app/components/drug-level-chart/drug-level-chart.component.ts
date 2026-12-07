@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import uPlot from 'uplot';
+import { EFFECTIVELY_ZERO_MG } from '../../services/levels.service';
 
 // Space reserved for the y-axis: tick labels plus the "mg" axis label. These are uPlot's
 // defaults, pinned so a library update can't move the plot edge. uPlot adds no extra left
@@ -26,6 +27,16 @@ export const PLOT_LEFT_PX = Y_AXIS_SIZE_PX + Y_AXIS_LABEL_SIZE_PX;
 const FUTURE_TO_PAST_RATIO = 0.25;
 
 const TODAY_LINE_COLOR = '#9ca3af'; // gray-400
+
+/** Headroom above the window's peak, so the line doesn't touch the top of the chart. */
+const Y_HEADROOM = 1.05;
+
+/**
+ * Y-axis maximum (mg) when nothing in the window reaches EFFECTIVELY_ZERO_MG, so a cleared or
+ * never-taken drug's flat line sits at the bottom of a meaningful scale rather than a near-zero
+ * tail being stretched to fill the chart.
+ */
+const EMPTY_Y_MAX = 1;
 
 /** uPlot sync group shared by every drug chart, so their cursors move together. */
 const CURSOR_SYNC_KEY = 'drug-levels';
@@ -49,11 +60,6 @@ export class DrugLevelChartComponent implements AfterViewInit, OnChanges, OnDest
   @Input() times: string[] = [];
   @Input() amountsMg: number[] = [];
   @Input() color = '#3b82f6';
-  /**
-   * Fixed y-axis maximum (y always starts at 0), so the scale reflects real amounts rather than
-   * stretching a near-zero tail to fill the chart. `null` auto-scales.
-   */
-  @Input() yMax: number | null = null;
   /** Days of history to show (back from now), or `null` for all of it. */
   @Input() rangeDays: number | null = 30;
   /**
@@ -68,8 +74,11 @@ export class DrugLevelChartComponent implements AfterViewInit, OnChanges, OnDest
   private resizeObserver?: ResizeObserver;
   private viewReady = false;
   private data?: uPlot.AlignedData;
-  /** The yMax the current chart was built with; the scale range is fixed at construction. */
-  private builtYMax: number | null = null;
+  /**
+   * Y-axis maximum for the current window (y always starts at 0): the peak of the points shown
+   * plus headroom. Read by the y scale's range function, so setData rescales without a rebuild.
+   */
+  private windowYMax = EMPTY_Y_MAX;
   /** The colour the current chart was built with; series strokes are fixed at construction. */
   private builtColor: string | null = null;
   /** The current chart's legend, watched so the plot re-fits once uPlot has laid it out. */
@@ -139,6 +148,8 @@ export class DrugLevelChartComponent implements AfterViewInit, OnChanges, OnDest
     if (xs.length === 0) {
       return undefined;
     }
+    const peak = xs.reduce((max, _x, i) => Math.max(max, history[i] ?? projection[i] ?? 0), 0);
+    this.windowYMax = peak >= EFFECTIVELY_ZERO_MG ? peak * Y_HEADROOM : EMPTY_Y_MAX;
     return [xs, history, projection];
   }
 
@@ -150,14 +161,13 @@ export class DrugLevelChartComponent implements AfterViewInit, OnChanges, OnDest
       this.destroyChart();
       return;
     }
-    if (this.chart && (this.builtYMax !== this.yMax || this.builtColor !== this.color)) {
+    if (this.chart && this.builtColor !== this.color) {
       this.destroyChart();
     }
     if (this.chart) {
       this.chart.setData(this.data);
     } else {
       this.chart = new uPlot(this.buildOptions(), this.data, this.chartContainer.nativeElement);
-      this.builtYMax = this.yMax;
       this.builtColor = this.color;
       this.attachTouchHandlers(this.chart);
       // The legend only exists once the chart is built; shrink the plot so it fits in the box.
@@ -180,7 +190,7 @@ export class DrugLevelChartComponent implements AfterViewInit, OnChanges, OnDest
       height,
       scales: {
         x: { time: true },
-        ...(this.yMax != null ? { y: { range: [0, this.yMax] as uPlot.Range.MinMax } } : {}),
+        y: { range: (): uPlot.Range.MinMax => [0, this.windowYMax] },
       },
       series: [
         {

@@ -12,12 +12,6 @@ import { DrugLevelSeries, LevelsService } from '../../services/levels.service';
 import { DoseService } from '../../services/dose.service';
 import { MedicationService } from '../../services/medication.service';
 
-/** Headroom above the drug's all-time peak, so the line doesn't touch the top of the chart. */
-const Y_HEADROOM = 1.05;
-
-/** Y-axis maximum (mg) for a medication with no level at all, so its flat line sits at 0. */
-const EMPTY_Y_MAX = 1;
-
 /**
  * The estimated-level chart for one medication, with its own range buttons, on the Medication
  * page. Separate from the overview's drug-levels-charts so the two can change independently;
@@ -115,15 +109,6 @@ export class MedicationLevelChartComponent implements OnInit {
 
   get color(): string {
     return this.colors[this.medicationName] ?? '#6b7280'; // gray-500 fallback
-  }
-
-  /**
-   * Fixed y-axis maximum: the all-time peak plus headroom (so a cleared drug's flat line sits at
-   * the bottom of a meaningful scale), or 0–1 mg when there has never been any level.
-   */
-  get yMax(): number {
-    const peak = this.amountsMg.reduce((max, a) => Math.max(max, a), 0);
-    return peak > 0 ? peak * Y_HEADROOM : EMPTY_Y_MAX;
   }
 
   // Cached so the zero line keeps the same array (and the chart isn't rebuilt) between checks.
