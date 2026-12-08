@@ -46,7 +46,7 @@ export class AppComponent implements AfterViewInit {
   public apiGitHash: string = '…';
 
   currentPage: number = 0;
-  totalPages: number = 6;
+  totalPages: number = 5;
   startX: number = 0;
 
   // True when the current touch began inside an element marked [data-no-page-swipe] (e.g. a
@@ -56,9 +56,16 @@ export class AppComponent implements AfterViewInit {
 
   isInitialLoad: boolean = true;
 
-  pageNames: string[] = ['overview', 'medication', 'history', 'vial', 'details', 'vial-history'];
+  // Everyone's pages, and an admin's: once /api/me says so, 'details' goes before
+  // 'vial-history' and 'admin' at the end. Pages only admins see have amber page dots.
+  private static readonly userPageNames = ['overview', 'medication', 'history', 'vial', 'vial-history'];
+  private static readonly adminPageNames = [
+    'overview', 'medication', 'history', 'vial', 'details', 'vial-history', 'admin',
+  ];
 
-  // Set from /api/me. Admins get a 7th page, 'admin', at the end.
+  pageNames: string[] = AppComponent.userPageNames;
+
+  // Set from /api/me.
   currentUserId = '';
   isAdmin = false;
 
@@ -85,7 +92,7 @@ export class AppComponent implements AfterViewInit {
       next: (user) => {
         this.currentUserId = user.userId;
         if (user.isAdmin) {
-          this.showAdminPage();
+          this.showAdminPages();
         }
       },
       // No key yet, or the API is unreachable: just the normal pages.
@@ -93,19 +100,26 @@ export class AppComponent implements AfterViewInit {
     });
   }
 
-  private showAdminPage() {
+  isAdminOnly(pageIndex: number): boolean {
+    return !AppComponent.userPageNames.includes(this.pageNames[pageIndex]);
+  }
+
+  private showAdminPages() {
+    // Adding 'details' in the middle shifts the later pages, so find the current page again by
+    // name. A deep link to an admin-only page (e.g. ?page=admin) arrived before we knew this
+    // user is an admin, so it wasn't found then; go there now.
+    const requested = this.route.snapshot.queryParamMap.get('page');
+    const current = this.pageNames[this.currentPage];
     this.isAdmin = true;
-    this.pageNames = [...this.pageNames, 'admin'];
+    this.pageNames = AppComponent.adminPageNames;
     this.totalPages = this.pageNames.length;
-    // A deep link to ?page=admin arrived before we knew this user is an admin.
-    if (this.route.snapshot.queryParamMap.get('page') === 'admin') {
-      this.currentPage = this.pageNames.indexOf('admin');
-      // Wait for the admin page to render before moving to it.
-      setTimeout(() => {
-        this.disableTransitionTemporarily();
-        this.updatePagePosition();
-      });
-    }
+    const requestedIndex = requested ? this.pageNames.indexOf(requested) : -1;
+    this.currentPage = requestedIndex !== -1 ? requestedIndex : this.pageNames.indexOf(current);
+    // Wait for the admin-only pages to render before moving.
+    setTimeout(() => {
+      this.disableTransitionTemporarily();
+      this.updatePagePosition();
+    });
   }
 
   ngAfterViewInit() {

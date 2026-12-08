@@ -12,6 +12,7 @@ import {
   Medication,
   MedicationService,
 } from '../../services/medication.service';
+import { AdminOnlyBadgeComponent } from '../admin-only-badge/admin-only-badge.component';
 
 /**
  * Details of one medication, chosen from a dropdown: read-only reference data from the
@@ -21,7 +22,7 @@ import {
  */
 @Component({
   selector: 'app-medication-details-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AdminOnlyBadgeComponent],
   templateUrl: './medication-details-page.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./medication-details-page.component.scss'],

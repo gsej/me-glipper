@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { UserDetails } from '../../services/current-user.service';
 import { MedicationService } from '../../services/medication.service';
 import { AdminUsersService, UserMedicationSetting } from './admin-users.service';
+import { AdminOnlyBadgeComponent } from '../admin-only-badge/admin-only-badge.component';
 
 /** One medication's dosing interval for a user, plus the value as currently typed. */
 interface IntervalRow {
@@ -25,7 +26,7 @@ interface UserRow {
  */
 @Component({
   selector: 'app-admin-page',
-  imports: [FormsModule],
+  imports: [FormsModule, AdminOnlyBadgeComponent],
   templateUrl: './admin-page.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
