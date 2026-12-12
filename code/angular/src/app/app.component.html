@@ -5,6 +5,14 @@
 >
   <app-update-banner></app-update-banner>
 
+  @if (actingAs) {
+    <div class="flex items-center justify-center gap-2 bg-amber-400 text-amber-950 text-sm px-4 py-1" role="status">
+      <span>Viewing as <span class="font-semibold">{{ actingAs }}</span></span>
+      <span aria-hidden="true">·</span>
+      <button type="button" class="font-semibold underline" (click)="stopActingAs()">Stop</button>
+    </div>
+  }
+
   <main class="flex-1 flex flex-col overflow-hidden relative min-h-0">
     <div class="flex w-full h-full transition-transform" #pagesContainer>
       <div class="w-full flex-shrink-0 h-full">
@@ -37,6 +45,10 @@
         <div class="w-full flex-shrink-0 h-full">
           <app-admin-page [currentUserId]="currentUserId"></app-admin-page>
         </div>
+      } @else {
+        <div class="w-full flex-shrink-0 h-full">
+          <app-me-page [user]="currentUser"></app-me-page>
+        </div>
       }
     </div>
 
@@ -60,6 +72,16 @@
           </div>
         }
       </div>
+      <!-- Switching to a managed user, at the left of the page-dots bar (opposite π). -->
+      @if (currentUser?.canActAs?.length) {
+        <div class="absolute left-4 top-0 h-full flex items-center">
+          <app-act-as
+            [realUserId]="realUserId"
+            [canActAs]="currentUser!.canActAs"
+            [actingAs]="actingAs"
+          ></app-act-as>
+        </div>
+      }
       <!-- Version info, at the right of the page-dots bar so it doesn't need its own row. -->
       <div class="absolute right-4 top-0 h-full flex items-center">
         <app-pi

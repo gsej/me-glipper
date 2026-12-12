@@ -76,6 +76,54 @@
               }
             </ul>
           }
+
+          <!-- Changes here save straight away. -->
+          <div class="mt-2 text-xs text-gray-500">Manages</div>
+          <div class="mt-1 flex flex-wrap items-center gap-2">
+            @for (managed of row.user.manages; track managed) {
+              <span class="flex items-center gap-1 rounded-full bg-gray-100 pl-3 pr-1 py-0.5 text-sm">
+                {{ managed }}
+                <button
+                  type="button"
+                  class="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 hover:text-gray-700"
+                  [attr.aria-label]="row.user.userId + ' stops managing ' + managed"
+                  [disabled]="busy"
+                  (click)="removeManages(row, managed)"
+                >
+                  &times;
+                </button>
+              </span>
+            } @empty {
+              <span class="text-sm text-gray-400">Nobody</span>
+            }
+          </div>
+          @if (manageCandidates(row).length) {
+            <div class="mt-1.5 flex gap-2">
+              <select
+                [name]="'managedToAdd-' + row.user.userId"
+                [(ngModel)]="row.managedToAdd"
+                [attr.aria-label]="'User for ' + row.user.userId + ' to manage'"
+                class="flex-1 px-2 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Choose a user…</option>
+                @for (candidate of manageCandidates(row); track candidate) {
+                  <option [value]="candidate">{{ candidate }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                [disabled]="busy || !row.managedToAdd"
+                (click)="addManages(row)"
+                class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
+              >
+                Add
+              </button>
+            </div>
+          }
+          <div class="mt-1.5 text-xs text-gray-500">
+            Managed by:
+            <span class="text-gray-800">{{ row.user.managedBy.length ? row.user.managedBy.join(', ') : '—' }}</span>
+          </div>
         </li>
       }
     </ul>

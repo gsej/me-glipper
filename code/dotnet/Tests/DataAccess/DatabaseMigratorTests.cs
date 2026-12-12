@@ -20,7 +20,7 @@ public class DatabaseMigratorTests : IDisposable
     {
         DatabaseMigrator.Migrate(ConnectionString);
 
-        TableNames().Should().Contain(new[] { "Doses", "Users", "Medications", "Vials", "UserMedications", "VialEvents", "SchemaVersions" });
+        TableNames().Should().Contain(new[] { "Doses", "Users", "Medications", "Vials", "UserMedications", "VialEvents", "Manages", "SchemaVersions" });
         AppliedScripts().Select(Path.GetFileNameWithoutExtension).Should().Equal(
             "Api.Migrations.0001_InitialSchema",
             "Api.Migrations.0002_AddMedications",
@@ -32,7 +32,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0008_AddUserMedicationPausedAt",
             "Api.Migrations.0009_AddVialNotes",
             "Api.Migrations.0010_AddVialEvents",
-            "Api.Migrations.0011_AddUserIsAdmin");
+            "Api.Migrations.0011_AddUserIsAdmin",
+            "Api.Migrations.0012_AddManages");
     }
 
     [Fact]

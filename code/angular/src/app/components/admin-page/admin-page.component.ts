@@ -17,11 +17,14 @@ interface UserRow {
   user: UserDetails;
   isAdmin: boolean;
   intervals: IntervalRow[];
+  /** The user picked in this row's "add a managed user" dropdown. */
+  managedToAdd: string;
 }
 
 /**
- * The admin page (only shown to admins): every user with an admin checkbox, saved per user, and
- * their dosing interval for each medication (a positive whole-day override, or the default).
+ * The admin page (only shown to admins): every user with an admin checkbox, saved per user,
+ * their dosing interval for each medication (a positive whole-day override, or the default), and
+ * which users they manage (saved straight away).
  * Users can't be created here; they appear once they have used the app with their API key.
  */
 @Component({
@@ -46,7 +49,12 @@ export class AdminPageComponent implements OnInit {
   ngOnInit() {
     this.adminUsers.getAll().subscribe({
       next: (users) => {
-        this.rows = users.map((user) => ({ user, isAdmin: user.isAdmin, intervals: [] }));
+        this.rows = users.map((user) => ({
+          user,
+          isAdmin: user.isAdmin,
+          intervals: [],
+          managedToAdd: '',
+        }));
         this.rows.forEach((row) => this.loadIntervals(row));
       },
       error: () => (this.message = 'Could not load users'),
@@ -75,6 +83,56 @@ export class AdminPageComponent implements OnInit {
         this.busy = false;
         this.message =
           error.status === 400 && typeof error.error === 'string' ? error.error : 'Could not save';
+      },
+    });
+  }
+
+  /** Users this row's user could be made to manage: everyone else they don't already manage. */
+  manageCandidates(row: UserRow): string[] {
+    return this.rows
+      .map((r) => r.user.userId)
+      .filter((id) => id !== row.user.userId && !row.user.manages.includes(id));
+  }
+
+  addManages(row: UserRow) {
+    if (row.managedToAdd) {
+      this.changeManages(row.user.userId, row.managedToAdd, true);
+    }
+  }
+
+  removeManages(row: UserRow, managedId: string) {
+    this.changeManages(row.user.userId, managedId, false);
+  }
+
+  // Saved straight away. Both users' lists change, so refresh every row's user (keeping any
+  // unsaved admin ticks and the loaded intervals).
+  private changeManages(managerId: string, managedId: string, add: boolean) {
+    this.busy = true;
+    this.message = null;
+    const request = add
+      ? this.adminUsers.addManages(managerId, managedId)
+      : this.adminUsers.removeManages(managerId, managedId);
+    request.subscribe({
+      next: () =>
+        this.adminUsers.getAll().subscribe({
+          next: (users) => {
+            this.busy = false;
+            for (const row of this.rows) {
+              row.user = users.find((u) => u.userId === row.user.userId) ?? row.user;
+              row.managedToAdd = '';
+            }
+          },
+          error: () => {
+            this.busy = false;
+            this.message = 'Could not reload users';
+          },
+        }),
+      error: (error: HttpErrorResponse) => {
+        this.busy = false;
+        this.message =
+          error.status === 400 && typeof error.error === 'string'
+            ? error.error
+            : 'Could not change who they manage';
       },
     });
   }

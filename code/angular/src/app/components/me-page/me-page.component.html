@@ -1,0 +1,36 @@
+<div class="w-full h-[calc(100%-3rem)] flex flex-col">
+  <h2 class="text-xl font-bold text-blue-500 mb-[18px] text-center pt-2.5">Me</h2>
+  <div class="w-full flex-1 overflow-y-auto min-h-0 px-4">
+    @if (user) {
+      <div class="max-w-md mx-auto p-6 bg-white rounded-lg shadow-md">
+        <div class="mb-4 text-center font-medium">{{ user.userId }}</div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <dt class="text-gray-500">Admin</dt>
+          <dd class="text-gray-800">{{ user.isAdmin ? 'Yes' : 'No' }}</dd>
+          <dt class="text-gray-500">Manages</dt>
+          <dd class="text-gray-800">{{ user.manages.length ? user.manages.join(', ') : '—' }}</dd>
+          <dt class="text-gray-500">Managed by</dt>
+          <dd class="text-gray-800">{{ user.managedBy.length ? user.managedBy.join(', ') : '—' }}</dd>
+        </dl>
+
+        @if (medications.length) {
+          <div class="mt-4 mb-1 text-xs text-gray-500">Dosing interval</div>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            @for (medication of medications; track medication.name) {
+              <dt class="text-gray-700">{{ medication.name }}</dt>
+              <dd class="text-gray-800">
+                @if (medication.dosingIntervalDays === null) {
+                  {{ daysText(medication.defaultDosingIntervalDays) }}
+                  <span class="text-gray-400">(default)</span>
+                } @else {
+                  {{ daysText(medication.dosingIntervalDays) }}
+                  <span class="text-gray-400">(custom)</span>
+                }
+              </dd>
+            }
+          </dl>
+        }
+      </div>
+    }
+  </div>
+</div>

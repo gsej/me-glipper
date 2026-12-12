@@ -7,6 +7,19 @@ import { SettingsService } from '../settings/settings.service';
 export interface UserDetails {
   userId: string;
   isAdmin: boolean;
+  /** The users this user manages (set by an admin). */
+  manages: string[];
+  /** The users who manage this user. */
+  managedBy: string[];
+}
+
+/**
+ * /api/me: the user the app is acting as, plus the real caller. realUserId is null unless
+ * acting as a managed user; canActAs is the real caller's managed users.
+ */
+export interface MeDetails extends UserDetails {
+  realUserId: string | null;
+  canActAs: string[];
 }
 
 /** Who the API key belongs to, from /api/me. AppComponent loads it once at startup. */
@@ -21,7 +34,7 @@ export class CurrentUserService {
     this.apiUrl = settingsService.settings.apiUrl;
   }
 
-  load(): Observable<UserDetails> {
-    return this.http.get<UserDetails>(`${this.apiUrl}/api/me`);
+  load(): Observable<MeDetails> {
+    return this.http.get<MeDetails>(`${this.apiUrl}/api/me`);
   }
 }

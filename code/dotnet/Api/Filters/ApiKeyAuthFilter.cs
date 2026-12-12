@@ -39,9 +39,20 @@ public class ApiKeyStore
     }
 }
 
+/// <summary>
+/// Identifies the caller from the <c>X-API-Key</c> header and puts their id in
+/// <c>HttpContext.Items[UserId]</c>, which every controller uses. With an <c>X-Act-As</c> header
+/// naming a user the caller manages, <c>UserId</c> is that user instead and <c>RealUserId</c>
+/// is the caller, so the whole API works as the managed user; acting as anyone else is a 403.
+/// </summary>
 public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
 {
     public const string UserIdKeyname = "UserId";
+
+    /// <summary>Set (to the key's own user) only while acting as a managed user.</summary>
+    public const string RealUserIdKeyname = "RealUserId";
+
+    public const string ActAsHeaderName = "X-Act-As";
 
     private const string ApiKeyHeaderName = "X-API-Key";
     private readonly ApiKeyStore _apiKeyStore;
@@ -72,6 +83,21 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
         // rely on it.
         await _userRepository.EnsureExistsAsync(matchingApiKey.UserId);
 
-        context.HttpContext.Items[UserIdKeyname] = matchingApiKey.UserId;
+        var actAs = context.HttpContext.Request.Headers[ActAsHeaderName].ToString();
+        if (string.IsNullOrEmpty(actAs) || actAs == matchingApiKey.UserId)
+        {
+            context.HttpContext.Items[UserIdKeyname] = matchingApiKey.UserId;
+            return;
+        }
+
+        // Only the key's own relationships count, so there are no chains.
+        if (!await _userRepository.ManagesAsync(matchingApiKey.UserId, actAs))
+        {
+            context.Result = new StatusCodeResult(StatusCodes.Status403Forbidden);
+            return;
+        }
+
+        context.HttpContext.Items[UserIdKeyname] = actAs;
+        context.HttpContext.Items[RealUserIdKeyname] = matchingApiKey.UserId;
     }
 }

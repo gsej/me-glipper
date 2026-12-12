@@ -96,7 +96,25 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   admin (`InitialAdmin.cs`). Backups include `isAdmin`; older backups without it keep the
   current flags. The frontend shows admins a 7th page, `admin` (`components/admin-page/`).
   Users can't be created from the UI; that still needs an API key in config. Same design
-  as me-tracker.
+  as me-tracker. `GET /api/backup` and `POST /api/backup/restore` are admin-only too.
+  Everyone else gets a read-only last page, `me` (`components/me-page/`): their own details
+  and dosing intervals.
+- **"Manages" relationships** (`Manages` table, migration 0012: `ManagerUserId`,
+  `ManagedUserId`, cascading on user delete) are set by an admin on the Users page via
+  `PUT`/`DELETE /api/users/{managerId}/manages/{managedId}` (idempotent; managing yourself
+  is a 400). `/api/me` and `/api/users` return each user's `manages` and `managedBy`.
+  Backups include them; older backups without `manages` keep the current relationships, and
+  a restore drops pairs whose users aren't in the backup.
+- **Acting as a managed user.** An `X-Act-As: <userId>` header makes `ApiKeyAuthFilter` set
+  `Items["UserId"]` to that user (and `Items["RealUserId"]` to the key's user) if the key's user
+  manages them; otherwise 403. So every endpoint works as the managed user, read and write.
+  Only the key's own relationships count (no chains), and `AdminFilter` refuses all admin
+  endpoints while `RealUserId` is set. `/api/me` adds `realUserId` (null unless acting as
+  someone) and `canActAs` (the real user's managed users). Frontend: `ActAsService` keeps
+  `act_as` in localStorage and reloads on switch; the interceptor sends the header; a people
+  icon opposite π (`components/act-as/`) switches; an amber "Viewing as … · Stop" bar shows
+  while acting as someone (with the non-admin pages only), and a 403 from `/api/me` then
+  switches back. Same design as me-tracker.
 - **Per-user isolation** is a real invariant — repositories filter by `userId`;
   one user must never read another's data. Keep it covered by tests.
 - **Doses are soft-deleted** (a `Deleted` flag); normal reads exclude them, the

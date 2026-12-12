@@ -131,6 +131,74 @@ namespace Api.DataAccess
         private static UserEntity ReadUserEntity(SqliteDataReader reader) =>
             new(reader.GetString(0), reader.GetInt64(1) != 0);
 
+        /// <summary>Every "manages" relationship, ordered by manager then managed user.</summary>
+        public async Task<IReadOnlyList<ManagesRecord>> GetManagesAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "SELECT ManagerUserId, ManagedUserId FROM Manages ORDER BY ManagerUserId, ManagedUserId";
+
+            var results = new List<ManagesRecord>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                results.Add(new ManagesRecord(reader.GetString(0), reader.GetString(1)));
+            }
+            return results;
+        }
+
+        /// <summary>Whether <paramref name="managerUserId"/> manages <paramref name="managedUserId"/>.</summary>
+        public async Task<bool> ManagesAsync(string managerUserId, string managedUserId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT EXISTS (SELECT 1 FROM Manages WHERE ManagerUserId = $manager AND ManagedUserId = $managed)
+                """;
+            command.Parameters.AddWithValue("$manager", managerUserId);
+            command.Parameters.AddWithValue("$managed", managedUserId);
+            return (long)(await command.ExecuteScalarAsync())! != 0;
+        }
+
+        /// <summary>Records that one user manages another. Idempotent. Both users must exist.</summary>
+        public async Task AddManagesAsync(string managerUserId, string managedUserId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT OR IGNORE INTO Manages (ManagerUserId, ManagedUserId) VALUES ($manager, $managed)
+                """;
+            command.Parameters.AddWithValue("$manager", managerUserId);
+            command.Parameters.AddWithValue("$managed", managedUserId);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>Removes a "manages" relationship. Does nothing if there isn't one.</summary>
+        public async Task RemoveManagesAsync(string managerUserId, string managedUserId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM Manages WHERE ManagerUserId = $manager AND ManagedUserId = $managed";
+            command.Parameters.AddWithValue("$manager", managerUserId);
+            command.Parameters.AddWithValue("$managed", managedUserId);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>Removes every "manages" relationship (used by restore).</summary>
+        public async Task DeleteAllManagesAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM Manages";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>Deletes a user; their "manages" relationships go with them (ON DELETE CASCADE).</summary>
         public async Task HardDeleteAsync(UserEntity entity)
         {
             using var connection = new SqliteConnection(_connectionString);

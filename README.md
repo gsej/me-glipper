@@ -39,7 +39,16 @@ The schema is created and changed by numbered SQL migrations in `code/dotnet/Api
 
 ## Admin users
 
-Admins see a 7th page, **Users**, where they can make other users admins (or not). The
+Admins see a 7th page, **Users**, where they can make other users admins (or not), set
+dosing intervals, and set which users each user manages. Other users see a read-only **Me**
+page with their own details instead. Backup and restore are admin-only.
+
+A user who manages others gets a people icon at the left of the footer, opposite π. It
+switches the app to a managed user: you see and change their data as they would, under an
+amber "Viewing as …" bar with a Stop button. Admin pages are unavailable while viewing as
+someone else.
+
+The
 first admin is set by `Admin__InitialUser` in `ansible/secrets/.env`, e.g.
 `Admin__InitialUser=gsej`. At startup, if no user is an admin, the API makes that user
 one (creating their user row if needed). Once any admin exists the setting does nothing,

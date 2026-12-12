@@ -250,4 +250,98 @@ public class UserApiTests : IDisposable
         retatrutide.DosingIntervalDays.Should().Be(10);
         retatrutide.PausedAt.Should().NotBeNull();
     }
+
+    private async Task<HttpClient> AdminWithBobSeeded()
+    {
+        // Bob's row exists only once he has authenticated.
+        await _factory.CreateClientWithKey(ApiTestFactory.BobKey).GetAsync("/api/me");
+        return _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+    }
+
+    private static string ManagesUrl(string managerId, string managedId) =>
+        $"/api/users/{managerId}/manages/{managedId}";
+
+    [Fact]
+    public async Task AddManages_ByAnAdmin_ShowsOnBothUsers()
+    {
+        var admin = await AdminWithBobSeeded();
+
+        var response = await admin.PutAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId), null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var alice = await admin.GetFromJsonAsync<UserDetails>("/api/me");
+        alice!.Manages.Should().Equal(ApiTestFactory.BobUserId);
+        alice.ManagedBy.Should().BeEmpty();
+        var bob = await _factory.CreateClientWithKey(ApiTestFactory.BobKey).GetFromJsonAsync<UserDetails>("/api/me");
+        bob!.ManagedBy.Should().Equal(ApiTestFactory.AliceUserId);
+        bob.Manages.Should().BeEmpty();
+        var users = (await admin.GetFromJsonAsync<List<UserDetails>>("/api/users"))!.ToDictionary(u => u.UserId);
+        users[ApiTestFactory.AliceUserId].Manages.Should().Equal(ApiTestFactory.BobUserId);
+        users[ApiTestFactory.BobUserId].ManagedBy.Should().Equal(ApiTestFactory.AliceUserId);
+    }
+
+    [Fact]
+    public async Task AddManages_Twice_IsHarmless()
+    {
+        var admin = await AdminWithBobSeeded();
+
+        await admin.PutAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId), null);
+        var response = await admin.PutAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId), null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var alice = await admin.GetFromJsonAsync<UserDetails>("/api/me");
+        alice!.Manages.Should().Equal(ApiTestFactory.BobUserId);
+    }
+
+    [Fact]
+    public async Task RemoveManages_ByAnAdmin_RemovesIt()
+    {
+        var admin = await AdminWithBobSeeded();
+        await admin.PutAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId), null);
+
+        var response = await admin.DeleteAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId));
+        var again = await admin.DeleteAsync(ManagesUrl(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+        var alice = await admin.GetFromJsonAsync<UserDetails>("/api/me");
+        alice!.Manages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Manages_ForANonAdmin_IsForbidden()
+    {
+        await AdminWithBobSeeded();
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+
+        var put = await bob.PutAsync(ManagesUrl(ApiTestFactory.BobUserId, ApiTestFactory.AliceUserId), null);
+        var delete = await bob.DeleteAsync(ManagesUrl(ApiTestFactory.BobUserId, ApiTestFactory.AliceUserId));
+
+        put.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        delete.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var me = await bob.GetFromJsonAsync<UserDetails>("/api/me");
+        me!.Manages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddManages_OfYourself_IsRefused()
+    {
+        var admin = await AdminWithBobSeeded();
+
+        var response = await admin.PutAsync(ManagesUrl(ApiTestFactory.BobUserId, ApiTestFactory.BobUserId), null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("nobody", ApiTestFactory.BobUserId)]
+    [InlineData(ApiTestFactory.AliceUserId, "nobody")]
+    public async Task AddManages_WithAnUnknownUser_IsNotFound(string managerId, string managedId)
+    {
+        var admin = await AdminWithBobSeeded();
+
+        var response = await admin.PutAsync(ManagesUrl(managerId, managedId), null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

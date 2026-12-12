@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { SettingsService } from './settings/settings.service';
 import { HealthService } from './services/health.service';
@@ -20,7 +21,10 @@ import { HistoryPageComponent } from './components/history-page/history-page.com
 import { VialPageComponent } from './components/vial-page/vial-page.component';
 import { VialHistoryPageComponent } from './components/vial-history-page/vial-history-page.component';
 import { AdminPageComponent } from './components/admin-page/admin-page.component';
-import { CurrentUserService } from './services/current-user.service';
+import { MePageComponent } from './components/me-page/me-page.component';
+import { ActAsComponent } from './components/act-as/act-as.component';
+import { CurrentUserService, MeDetails } from './services/current-user.service';
+import { ActAsService } from './services/act-as.service';
 
 @Component({
   selector: 'app-root',
@@ -33,6 +37,8 @@ import { CurrentUserService } from './services/current-user.service';
     VialPageComponent,
     VialHistoryPageComponent,
     AdminPageComponent,
+    MePageComponent,
+    ActAsComponent,
     PiComponent,
     UpdateBannerComponent,
   ],
@@ -46,7 +52,7 @@ export class AppComponent implements AfterViewInit {
   public apiGitHash: string = '…';
 
   currentPage: number = 0;
-  totalPages: number = 5;
+  totalPages: number = 6;
   startX: number = 0;
 
   // True when the current touch began inside an element marked [data-no-page-swipe] (e.g. a
@@ -57,17 +63,22 @@ export class AppComponent implements AfterViewInit {
   isInitialLoad: boolean = true;
 
   // Everyone's pages, and an admin's: once /api/me says so, 'details' goes before
-  // 'vial-history' and 'admin' at the end. Pages only admins see have amber page dots.
-  private static readonly userPageNames = ['overview', 'medication', 'history', 'vial', 'vial-history'];
+  // 'vial-history' and 'admin' replaces 'me' at the end. Pages only admins see have amber page
+  // dots.
+  private static readonly userPageNames = ['overview', 'medication', 'history', 'vial', 'vial-history', 'me'];
   private static readonly adminPageNames = [
     'overview', 'medication', 'history', 'vial', 'details', 'vial-history', 'admin',
   ];
 
   pageNames: string[] = AppComponent.userPageNames;
 
-  // Set from /api/me.
+  // Set from /api/me. While acting as a managed user these describe that user (never an
+  // admin), and realUserId is the key's own user.
+  currentUser: MeDetails | null = null;
   currentUserId = '';
   isAdmin = false;
+  realUserId = '';
+  actingAs: string | null = null;
 
   @ViewChild('pagesContainer') pagesContainer!: ElementRef;
 
@@ -77,6 +88,7 @@ export class AppComponent implements AfterViewInit {
     settingsService: SettingsService,
     healthService: HealthService,
     currentUserService: CurrentUserService,
+    private actAsService: ActAsService,
     private router: Router,
     private route: ActivatedRoute,
   ) {
@@ -90,14 +102,27 @@ export class AppComponent implements AfterViewInit {
 
     currentUserService.load().subscribe({
       next: (user) => {
+        this.currentUser = user;
         this.currentUserId = user.userId;
-        if (user.isAdmin) {
+        this.realUserId = user.realUserId ?? user.userId;
+        this.actingAs = user.realUserId ? user.userId : null;
+        // The API refuses admin endpoints while acting as someone, so no admin pages then.
+        if (user.isAdmin && !this.actingAs) {
           this.showAdminPages();
         }
       },
-      // No key yet, or the API is unreachable: just the normal pages.
-      error: () => {},
+      error: (error: HttpErrorResponse) => {
+        // Acting as someone we no longer manage: go back to being ourselves.
+        if (error.status === 403 && actAsService.get()) {
+          actAsService.switchTo(null);
+        }
+        // Otherwise no key yet, or the API is unreachable: just the normal pages.
+      },
     });
+  }
+
+  stopActingAs() {
+    this.actAsService.switchTo(null);
   }
 
   isAdminOnly(pageIndex: number): boolean {
@@ -114,7 +139,9 @@ export class AppComponent implements AfterViewInit {
     this.pageNames = AppComponent.adminPageNames;
     this.totalPages = this.pageNames.length;
     const requestedIndex = requested ? this.pageNames.indexOf(requested) : -1;
-    this.currentPage = requestedIndex !== -1 ? requestedIndex : this.pageNames.indexOf(current);
+    // Admins have no 'me' page; their own details are on the Users page ('admin').
+    const currentName = current === 'me' ? 'admin' : current;
+    this.currentPage = requestedIndex !== -1 ? requestedIndex : this.pageNames.indexOf(currentName);
     // Wait for the admin-only pages to render before moving.
     setTimeout(() => {
       this.disableTransitionTemporarily();

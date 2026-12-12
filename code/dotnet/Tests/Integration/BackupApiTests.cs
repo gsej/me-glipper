@@ -13,6 +13,32 @@ public class BackupApiTests : IDisposable
     public void Dispose() => _factory.Dispose();
 
     [Fact]
+    public async Task Backup_ForANonAdmin_IsForbidden()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+
+        var response = await client.GetAsync("/api/backup");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Restore_ForANonAdmin_IsForbiddenAndChangesNothing()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await alice.PostAsJsonAsync("/api/dose", new CreateDoseRequest(new DateTime(2025, 1, 15), "Semaglutide", 1.0m));
+
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        var response = await bob.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.BobUserId) },
+            Array.Empty<DoseRecord>()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.DoseRecords!.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Restore_WithNullBody_ReturnsBadRequest()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
@@ -384,5 +410,71 @@ public class BackupApiTests : IDisposable
         var users = backup!.Users!.ToDictionary(u => u.UserId);
         users[ApiTestFactory.AliceUserId].isAdmin.Should().BeTrue();
         users[ApiTestFactory.BobUserId].isAdmin.Should().BeFalse();
+    }
+
+    private static readonly User[] AliceAndBob =
+        { new(ApiTestFactory.AliceUserId), new(ApiTestFactory.BobUserId) };
+
+    [Fact]
+    public async Task Restore_RoundTripsManages()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            AliceAndBob, Array.Empty<DoseRecord>(),
+            Manages: new[] { new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId) }));
+
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+
+        backup!.Manages.Should().Equal(new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId));
+    }
+
+    [Fact]
+    public async Task Restore_ReplacesManages()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PostAsJsonAsync("/api/backup/restore", new Backup(AliceAndBob, Array.Empty<DoseRecord>(),
+            Manages: new[] { new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId) }));
+
+        await client.PostAsJsonAsync("/api/backup/restore", new Backup(AliceAndBob, Array.Empty<DoseRecord>(),
+            Manages: Array.Empty<ManagesRecord>()));
+
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Manages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Restore_OfABackupWithoutManages_KeepsCurrentRelationships()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        await client.PostAsJsonAsync("/api/backup/restore", new Backup(AliceAndBob, Array.Empty<DoseRecord>(),
+            Manages: new[] { new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId) }));
+
+        // Raw JSON in the pre-"manages" shape: no manages property at all.
+        var json = $$"""
+            {
+              "users": [ { "userId": "{{ApiTestFactory.AliceUserId}}" }, { "userId": "{{ApiTestFactory.BobUserId}}" } ],
+              "doseRecords": []
+            }
+            """;
+        var response = await client.PostAsync("/api/backup/restore",
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Manages.Should().Equal(new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId));
+    }
+
+    [Fact]
+    public async Task Restore_DropsManagesForUsersNotInTheBackup()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        await client.PostAsJsonAsync("/api/backup/restore", new Backup(
+            new[] { new User(ApiTestFactory.AliceUserId) }, Array.Empty<DoseRecord>(),
+            Manages: new[] { new ManagesRecord(ApiTestFactory.AliceUserId, ApiTestFactory.BobUserId) }));
+
+        var backup = await client.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Manages.Should().BeEmpty();
     }
 }
