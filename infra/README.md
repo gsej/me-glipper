@@ -23,17 +23,18 @@ Terraform workspaces (see below).
 
 1. A Proxmox node reachable over HTTPS. The Ubuntu template is downloaded by
    Terraform (adjust `template_url` if the pinned version 404s).
-2. The Proxmox `root@pam` password, exported as `TF_VAR_proxmox_m900_password` in
-   `~/.config/homelab/secrets.env` (outside the repo, mode 600; master copy in your
-   password manager). The wrappers load it.
-3. A deploy SSH keypair at `../ansible/secrets/deploy_key{,.pub}`. The public key
-   is committed and injected into the container; the private key is gitignored —
-   restore it from your password manager (`chmod 600`), or generate a fresh pair:
+2. KeePassXC unlocked, with the entries listed under [Secrets](../README.md#secrets)
+   in the top-level README. The wrappers read the Proxmox `root@pam` password from
+   `proxmox-m900.root.password`.
+3. The deploy key: the public half is committed as `../ansible/secrets/deploy_key.pub`
+   and injected into the container; the private half is the KeePassXC entry
+   `me-glipper.deploy-key`. To replace the pair, generate a fresh one, attach the
+   private key to that entry, commit the new `deploy_key.pub`, and delete the
+   private key file:
 
    ```sh
-   ssh-keygen -t ed25519 -f ../ansible/secrets/deploy_key -C "me-glipper-lxc" -N ""
+   ssh-keygen -t ed25519 -f /tmp/deploy_key -C "me-glipper-lxc" -N ""
    ```
-   (If you regenerate, commit the new `deploy_key.pub`.)
 
 ## Root access
 

@@ -33,7 +33,7 @@ Ongoing work and known issues are tracked in `TODO`.
 
 Both run on a home server, each in its own Docker container: the API, and nginx serving the built Angular app. A reverse proxy (the `hosted-caddy` repo) serves them together at `https://me-glipper.gsej.co.uk`, sending `/api/*` to the API and everything else to the frontend.
 
-The API reads and writes a SQLite database file that lives outside the repo in a private directory, which also holds secrets via a `.env` file.
+The API reads and writes a SQLite database file that lives outside the repo in a private directory, which also holds the API keys in a `.env` file written by the deploy (see [Secrets](#secrets)).
 
 The schema is created and changed by numbered SQL migrations in `code/dotnet/Api/Migrations/`, which the API runs on startup (DbUp). The medications the app knows about, with their dosing intervals and pharmacokinetic values, are reference data seeded by those migrations; see `docs/medications.md`.
 
@@ -49,12 +49,38 @@ amber "Viewing as …" bar with a Stop button. Admin pages are unavailable while
 someone else.
 
 The
-first admin is set by `Admin__InitialUser` in `ansible/secrets/.env`, e.g.
-`Admin__InitialUser=gsej`. At startup, if no user is an admin, the API makes that user
+first admin is set by `Admin__InitialUser`, which the deploy writes to the box's `.env` from
+`meglipper_initial_user` in `ansible/roles/meglipper/defaults/main.yml` (`gsej`). At startup, if no user is an admin, the API makes that user
 one (creating their user row if needed). Once any admin exists the setting does nothing,
 so it only matters for a new database, or one where every admin has been removed (a
 restart then restores it). In local development `appsettings.Development.json` makes
 `ApiUser` the initial admin.
+
+## Secrets
+
+No secrets are stored in this repo or as files on the control machine. The deploy
+scripts read them from **KeePassXC** through Secret Service (`secret-tool`), and the SSH
+deploy key comes from KeePassXC's SSH agent. KeePassXC must be unlocked to deploy. Setting
+KeePassXC up is covered in the `osinstall` repo: `linux/arch/common/keepassxc.md`.
+
+| KeePassXC entry (`homelab` group) | What | Used by |
+|---|---|---|
+| `me-glipper.apikeys` | API keys as JSON, one object per user, e.g. `[{"UserId":"gsej","Key":"…"}, …]`. Each user's key must be unique or the API won't start. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
+| `me-glipper.deploy-key` | SSH deploy private key, as an attachment loaded into the agent. The public half is committed as `ansible/secrets/deploy_key.pub`. | Ansible (SSH); Terraform injects the public key |
+| `proxmox-m900.root.password` | Proxmox `root@pam` password | `infra/plan-m900.sh`, `infra/apply-m900.sh` |
+
+To add a Secret Service entry on a new machine (it prompts for the value, input hidden):
+
+```bash
+secret-tool store --label=me-glipper.apikeys Title me-glipper.apikeys
+secret-tool store --label=proxmox-m900.root.password Title proxmox-m900.root.password
+```
+
+Check one is there without printing it:
+`secret-tool lookup Title me-glipper.apikeys >/dev/null && echo found`.
+
+The deploy key is added in the KeePassXC UI: attach the private key to the entry, then on
+its **SSH Agent** tab select that attachment. Check with `ssh-add -l` (`me-glipper-lxc`).
 
 ## Deployment
 

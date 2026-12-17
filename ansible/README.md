@@ -11,10 +11,10 @@ ansible/
 ├── ansible.cfg              # connects as root; no default inventory (pass -i)
 ├── m900-inventory.ini       # M900 container (.222)
 ├── requirements.yml        # community.docker collection
-├── secrets/                # control-machine secrets (gitignored) + sample templates
+├── secrets/                # deploy_key.pub (the private key is in KeePassXC)
 ├── site.yml                # top-level playbook → runs the meglipper role
 └── roles/meglipper/
-    ├── defaults/main.yml   # repo URL, paths, .env secret source
+    ├── defaults/main.yml   # repo URL, paths, initial admin user
     └── tasks/
         └── main.yml        # install Docker, clone, deliver .env, build + up
 ```
@@ -44,8 +44,8 @@ The playbook:
 1. installs Docker,
 2. clones the public `me-glipper` repo to `/opt/me-glipper` (it builds from the
    box's clone, so push to `origin/master` first),
-3. copies `.env` from `secrets/.env` to `/opt/me-glipper-data/.env` (the DB is
-   **not** copied — the app creates an empty one; restore real data via the API
+3. writes `/opt/me-glipper-data/.env` with the API keys (from KeePassXC, via
+   `../deploy.sh`) and the initial admin user (the DB is **not** copied — the app creates an empty one; restore real data via the API
    out-of-band),
 4. builds and starts the API and the frontend, then waits for `/api/healthz`
    and the frontend to respond.
@@ -70,18 +70,8 @@ deploy it's empty — restore a recent backup via the API restore endpoint.
 
 ## Secrets
 
-Deploy secrets live in `ansible/secrets/` on the control machine. The real files
-are **gitignored** (never committed to this public repo); the sample templates
-and the **public** key are tracked. Restore/copy each from your password manager:
-
-- `env.sample` → `secrets/.env` — API keys (`ApiKeys=...`), delivered to the box
-  as `/opt/me-glipper-data/.env`.
-- `secrets/deploy_key` (+ committed `secrets/deploy_key.pub`) — the SSH deploy
-  key. Terraform injects the public key into the container; Ansible connects with
-  the private key. Restore the private key from your password manager and
-  `chmod 600` it.
-
-The `.env` source path is `meglipper_env_src` in `defaults/main.yml`; the key is
-referenced by `<env>-inventory.ini` (public) and `infra/*-terraform.tfvars`
-(public). The playbook checks `.env` exists up front and fails with a clear
-message if it's missing.
+The API keys and the SSH deploy key come from KeePassXC; see
+[Secrets](../README.md#secrets) in the top-level README. Run the playbook through
+`../deploy.sh`, which reads the API keys and passes them in as `MEGLIPPER_API_KEYS`;
+the playbook stops with a clear message if that's missing. The `.env` task uses
+`no_log`, so the keys never appear in the output.

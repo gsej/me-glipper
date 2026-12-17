@@ -1,26 +1,14 @@
 ---
-# --- Pre-flight: deploy secrets must exist on the control machine -----------
-# The file is gitignored; a missing one would otherwise fail later with a
-# cryptic "copy: could not find src". Check up front with a clear message.
-- name: Check the deploy secret files exist (control machine)
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  loop:
-    - "{{ meglipper_env_src }}"
-  delegate_to: localhost
-  register: meglipper_secret_stat
-
-- name: Fail with guidance if a secret file is missing
+# --- Pre-flight: the API keys must have been passed in -----------------------
+# deploy.sh reads them from KeePassXC and exports MEGLIPPER_API_KEYS. Running the
+# playbook directly without it would otherwise deliver an empty key list.
+- name: Check MEGLIPPER_API_KEYS is set (run via ../deploy.sh)
   ansible.builtin.assert:
-    that: item.stat.exists
+    that: lookup('env', 'MEGLIPPER_API_KEYS') | length > 0
     fail_msg: >-
-      Missing secret file: {{ item.item }}. Copy the matching sample in
-      ansible/secrets/ (e.g. env.sample -> .env) and fill in the real values
-      from your password manager.
+      MEGLIPPER_API_KEYS is not set. Deploy with ../deploy.sh, which reads it from
+      KeePassXC (entry me-glipper.apikeys). See "Secrets" in README.md.
     quiet: true
-  loop: "{{ meglipper_secret_stat.results }}"
-  loop_control:
-    label: "{{ item.item }}"
 
 # --- Docker install (official apt repo) -------------------------------------
 
@@ -102,9 +90,12 @@
 
 - name: Deliver the API keys (.env)
   ansible.builtin.copy:
-    src: "{{ meglipper_env_src }}"
+    content: |
+      ApiKeys={{ lookup('env', 'MEGLIPPER_API_KEYS') }}
+      Admin__InitialUser={{ meglipper_initial_user }}
     dest: "{{ meglipper_data_dir }}/.env"
     mode: "0600"
+  no_log: true   # keep the API keys out of the output
 
 # --- Deploy -----------------------------------------------------------------
 
