@@ -18,6 +18,7 @@ public class BackupController : ControllerBase
     private readonly VialRepository _vialRepository;
     private readonly VialEventRepository _vialEventRepository;
     private readonly UserMedicationRepository _userMedicationRepository;
+    private readonly PushSubscriptionRepository _pushSubscriptionRepository;
 
     public BackupController(
         UserRepository userRepository,
@@ -25,7 +26,8 @@ public class BackupController : ControllerBase
         MedicationRepository medicationRepository,
         VialRepository vialRepository,
         VialEventRepository vialEventRepository,
-        UserMedicationRepository userMedicationRepository)
+        UserMedicationRepository userMedicationRepository,
+        PushSubscriptionRepository pushSubscriptionRepository)
     {
         _vialEventRepository = vialEventRepository;
         _userRepository = userRepository;
@@ -33,6 +35,7 @@ public class BackupController : ControllerBase
         _medicationRepository = medicationRepository;
         _vialRepository = vialRepository;
         _userMedicationRepository = userMedicationRepository;
+        _pushSubscriptionRepository = pushSubscriptionRepository;
     }
 
     [HttpGet]
@@ -118,6 +121,9 @@ public class BackupController : ControllerBase
             .ToDictionary(entity => entity.UserId, entity => entity.IsAdmin);
         // Likewise, a backup from before "manages" existed keeps the current relationships.
         var manages = backup.Manages ?? await _userRepository.GetManagesAsync();
+        // Push subscriptions are per device and not in backups, and deleting the users below
+        // cascades to them, so keep the current ones and put back those of restored users.
+        var pushSubscriptions = await _pushSubscriptionRepository.GetAllAsync();
 
         // Wipe everything, then re-insert users before their dependent records. Vial events refer
         // to vials and doses, and doses to vials, so they are deleted in that order and inserted
@@ -154,6 +160,10 @@ public class BackupController : ControllerBase
                      && restoredUserIds.Contains(pair.ManagedUserId)))
         {
             await _userRepository.AddManagesAsync(pair.ManagerUserId, pair.ManagedUserId);
+        }
+        foreach (var subscription in pushSubscriptions.Where(s => restoredUserIds.Contains(s.UserId)))
+        {
+            await _pushSubscriptionRepository.UpsertAsync(subscription);
         }
         foreach (var vial in vials)
         {

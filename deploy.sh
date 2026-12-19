@@ -9,8 +9,9 @@
 # Prerequisites:
 # - The code must already be pushed to origin/master — the box builds from its
 #   own clone, not this checkout.
-# - KeePassXC unlocked: the API keys come from its Secret Service, and the SSH
-#   deploy key from its SSH agent. See "Secrets" in README.md.
+# - KeePassXC unlocked: the API keys and the VAPID private key come from its
+#   Secret Service, and the SSH deploy key from its SSH agent. See "Secrets" in
+#   README.md.
 set -euo pipefail
 
 if ! MEGLIPPER_API_KEYS="$(secret-tool lookup Title me-glipper.apikeys)" || [[ -z "$MEGLIPPER_API_KEYS" ]]; then
@@ -18,6 +19,12 @@ if ! MEGLIPPER_API_KEYS="$(secret-tool lookup Title me-glipper.apikeys)" || [[ -
   exit 1
 fi
 export MEGLIPPER_API_KEYS
+
+if ! MEGLIPPER_VAPID_PRIVATE_KEY="$(secret-tool lookup Title me-glipper.vapid.private)" || [[ -z "$MEGLIPPER_VAPID_PRIVATE_KEY" ]]; then
+  echo "Couldn't read me-glipper.vapid.private from KeePassXC: is it unlocked, and is the entry in the homelab group?" >&2
+  exit 1
+fi
+export MEGLIPPER_VAPID_PRIVATE_KEY
 
 cd "$(dirname "$0")/ansible"
 ansible-playbook -i m900-inventory.ini site.yml

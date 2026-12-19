@@ -63,11 +63,11 @@ export class AppComponent implements AfterViewInit {
   isInitialLoad: boolean = true;
 
   // Everyone's pages, and an admin's: once /api/me says so, 'details' goes before
-  // 'vial-history' and 'admin' replaces 'me' at the end. Pages only admins see have amber page
-  // dots.
+  // 'vial-history' and 'admin' is added after 'me' at the end. Pages only admins see have amber
+  // page dots.
   private static readonly userPageNames = ['overview', 'medication', 'history', 'vial', 'vial-history', 'me'];
   private static readonly adminPageNames = [
-    'overview', 'medication', 'history', 'vial', 'details', 'vial-history', 'admin',
+    'overview', 'medication', 'history', 'vial', 'details', 'vial-history', 'me', 'admin',
   ];
 
   pageNames: string[] = AppComponent.userPageNames;
@@ -139,9 +139,7 @@ export class AppComponent implements AfterViewInit {
     this.pageNames = AppComponent.adminPageNames;
     this.totalPages = this.pageNames.length;
     const requestedIndex = requested ? this.pageNames.indexOf(requested) : -1;
-    // Admins have no 'me' page; their own details are on the Users page ('admin').
-    const currentName = current === 'me' ? 'admin' : current;
-    this.currentPage = requestedIndex !== -1 ? requestedIndex : this.pageNames.indexOf(currentName);
+    this.currentPage = requestedIndex !== -1 ? requestedIndex : this.pageNames.indexOf(current);
     // Wait for the admin-only pages to render before moving.
     setTimeout(() => {
       this.disableTransitionTemporarily();

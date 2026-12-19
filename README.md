@@ -66,6 +66,7 @@ KeePassXC up is covered in the `osinstall` repo: `linux/arch/common/keepassxc.md
 | KeePassXC entry (`homelab` group) | What | Used by |
 |---|---|---|
 | `me-glipper.apikeys` | API keys as JSON, one object per user, e.g. `[{"UserId":"gsej","Key":"…"}, …]`. Each user's key must be unique or the API won't start. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
+| `me-glipper.vapid.private` | Web Push (VAPID) private key, base64url. Its public half is `meglipper_vapid_public_key` in `ansible/roles/meglipper/defaults/main.yml`. Changing the pair breaks every device's reminders until they are turned on again. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
 | `me-glipper.deploy-key` | SSH deploy private key, as an attachment loaded into the agent. The public half is committed as `ansible/secrets/deploy_key.pub`. | Ansible (SSH); Terraform injects the public key |
 | `proxmox-m900.root.password` | Proxmox `root@pam` password | `infra/plan-m900.sh`, `infra/apply-m900.sh` |
 
@@ -73,6 +74,7 @@ To add a Secret Service entry on a new machine (it prompts for the value, input 
 
 ```bash
 secret-tool store --label=me-glipper.apikeys Title me-glipper.apikeys
+secret-tool store --label=me-glipper.vapid.private Title me-glipper.vapid.private
 secret-tool store --label=proxmox-m900.root.password Title proxmox-m900.root.password
 ```
 

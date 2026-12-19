@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using Api;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Tests.Integration;
 
@@ -26,6 +28,14 @@ public class ApiTestFactory : WebApplicationFactory<Program>
 
     private readonly string? _initialAdmin;
 
+    // A throwaway key pair; the tests never reach a real push service (see PushDelivery).
+    public const string VapidPublicKey =
+        "BI-6wBXqBxggXkt-Ar2MfVA7xuDcJ3zeQ0IIWT1TmGt94ddjnaYI3qlU2bn1whB5HYkBlvSmFBWm7Y6SxEezU9A";
+    private const string VapidPrivateKey = "YBzT2OQcK-m_JWdJIlMqgtCZNDgFN6ZjfDmPhUVK5h8";
+
+    /// <summary>Stands in for Web Push delivery: records what was sent, answers as told.</summary>
+    public FakePushDelivery PushDelivery { get; } = new();
+
     /// <param name="initialAdmin">The Admin:InitialUser setting; alice by default, null for none.</param>
     public ApiTestFactory(string? initialAdmin = AliceUserId)
     {
@@ -42,8 +52,13 @@ public class ApiTestFactory : WebApplicationFactory<Program>
                 ["SqliteConnectionString"] = $"Data Source={_dbPath}",
                 ["ApiKeys"] = ApiKeys,
                 [Api.InitialAdmin.ConfigKey] = _initialAdmin,
+                ["Vapid:PublicKey"] = VapidPublicKey,
+                ["Vapid:PrivateKey"] = VapidPrivateKey,
+                ["Vapid:Subject"] = "mailto:test@example.com",
             });
         });
+        builder.ConfigureTestServices(services =>
+            services.AddSingleton<Api.Push.IPushDelivery>(PushDelivery));
     }
 
     /// <summary>Creates a client that authenticates as the given API key (null = no key).</summary>

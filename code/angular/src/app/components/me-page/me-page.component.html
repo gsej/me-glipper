@@ -30,6 +30,65 @@
             }
           </dl>
         }
+
+        @if (!user.realUserId) {
+          <div class="mt-6 mb-1 text-xs text-gray-500">Reminders on this device</div>
+          @switch (push.state()) {
+            @case ('unsupported') {
+              <p class="text-sm text-gray-700">
+                @if (push.isIosBrowserTab) {
+                  To get reminders on an iPhone or iPad, add me-glipper to the Home Screen
+                  (Share → Add to Home Screen), open it from there and turn them on here.
+                } @else {
+                  This browser can't show reminders.
+                }
+              </p>
+            }
+            @case ('blocked') {
+              <p class="text-sm text-gray-700">
+                Notifications are blocked for me-glipper. Allow them in the browser or phone
+                settings, then come back here.
+              </p>
+            }
+            @default {
+              <p class="text-sm text-gray-700 mb-2">
+                {{ push.state() === 'on' ? 'On' : 'Off' }}
+              </p>
+              <div class="flex gap-2">
+                @if (push.state() === 'on') {
+                  <button
+                    type="button"
+                    (click)="disableReminders()"
+                    [disabled]="busy"
+                    class="text-sm bg-gray-200 text-gray-800 py-1 px-3 rounded-md hover:bg-gray-300 disabled:opacity-50"
+                  >
+                    Turn off
+                  </button>
+                  <button
+                    type="button"
+                    (click)="sendTest()"
+                    [disabled]="busy"
+                    class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
+                  >
+                    Send test
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="enableReminders()"
+                    [disabled]="busy"
+                    class="text-sm bg-blue-500 text-white py-1 px-3 rounded-md hover:bg-blue-600 disabled:opacity-50"
+                  >
+                    Turn on
+                  </button>
+                }
+              </div>
+            }
+          }
+          @if (message) {
+            <p class="mt-2 text-sm text-gray-600" role="status">{{ message }}</p>
+          }
+        }
       </div>
     }
   </div>

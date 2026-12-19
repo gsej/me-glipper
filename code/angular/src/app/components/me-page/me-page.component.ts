@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, Input, OnInit } from '@angular/core';
-import { UserDetails } from '../../services/current-user.service';
+import { ChangeDetectionStrategy, Component, Input, OnInit, inject } from '@angular/core';
+import { MeDetails } from '../../services/current-user.service';
 import { Medication, MedicationService } from '../../services/medication.service';
+import { PushService } from '../../services/push.service';
 
 /**
- * The last page for non-admins: the caller's own details from /api/me and their dosing
- * interval for each medication, read-only. Admins get the Users page instead, which already
- * includes their own row.
+ * Everyone's last-but-one page (admins have Users after it): the user's own details from
+ * /api/me and their dosing interval for each medication, read-only, and reminders for this
+ * device. While acting as a managed user it shows that user, but the reminders section is
+ * hidden, since the device is the real user's.
  */
 @Component({
   selector: 'app-me-page',
@@ -13,9 +15,17 @@ import { Medication, MedicationService } from '../../services/medication.service
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class MePageComponent implements OnInit {
-  @Input() user: UserDetails | null = null;
+  @Input() user: MeDetails | null = null;
+
+  readonly push = inject(PushService);
 
   medications: Medication[] = [];
+
+  /** A push call is in flight (the buttons are disabled). */
+  busy = false;
+
+  /** The outcome of the last push action, shown under the buttons. */
+  message = '';
 
   constructor(private medicationService: MedicationService) {}
 
@@ -30,5 +40,44 @@ export class MePageComponent implements OnInit {
   /** e.g. "7 days" (or "1 day"). */
   daysText(days: number): string {
     return `${days} ${days === 1 ? 'day' : 'days'}`;
+  }
+
+  enableReminders() {
+    this.run(async () => {
+      await this.push.enable();
+      return this.push.state() === 'on' ? 'Reminders are on for this device.' : '';
+    }, "Couldn't turn reminders on.");
+  }
+
+  disableReminders() {
+    this.run(async () => {
+      await this.push.disable();
+      return 'Reminders are off for this device.';
+    }, "Couldn't turn reminders off.");
+  }
+
+  sendTest() {
+    this.run(async () => {
+      const result = await this.push.sendTest();
+      if (result.devices === 0) {
+        return 'No devices have reminders on.';
+      }
+      const devices = (n: number) => `${n} ${n === 1 ? 'device' : 'devices'}`;
+      return result.delivered === result.devices
+        ? `Test sent to ${devices(result.devices)}.`
+        : `Test sent to ${result.delivered} of ${devices(result.devices)}.`;
+    }, "Couldn't send a test.");
+  }
+
+  private async run(action: () => Promise<string>, failure: string) {
+    this.busy = true;
+    this.message = '';
+    try {
+      this.message = await action();
+    } catch {
+      this.message = failure;
+    } finally {
+      this.busy = false;
+    }
   }
 }

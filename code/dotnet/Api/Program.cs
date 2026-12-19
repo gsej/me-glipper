@@ -1,5 +1,6 @@
 using Api.Controllers;
 using Api.Filters;
+using Api.Push;
 using Microsoft.OpenApi;
 
 namespace Api;
@@ -95,6 +96,17 @@ public class Program
             return new DataAccess.UserMedicationRepository(connectionString!);
         });
 
+        builder.Services.AddScoped<DataAccess.PushSubscriptionRepository>(sp =>
+        {
+            var configuration = sp.GetRequiredService<IConfiguration>();
+            var connectionString = configuration["SqliteConnectionString"];
+            return new DataAccess.PushSubscriptionRepository(connectionString!);
+        });
+
+        builder.Services.AddSingleton<VapidSettings>();
+        builder.Services.AddHttpClient<IPushDelivery, WebPushDelivery>();
+        builder.Services.AddScoped<PushSender>();
+
         var app = builder.Build();
 
         // Bring the database schema up to date before serving any requests.
@@ -103,6 +115,8 @@ public class Program
         // Validate the API key configuration at startup so a bad config fails the deploy
         // rather than the first request that hits an authenticated endpoint.
         app.Services.GetRequiredService<ApiKeyStore>();
+        // Likewise the VAPID (Web Push) settings.
+        app.Services.GetRequiredService<VapidSettings>();
 
         InitialAdmin.Ensure(app);
 

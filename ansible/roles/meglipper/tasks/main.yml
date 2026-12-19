@@ -10,6 +10,17 @@
       KeePassXC (entry me-glipper.apikeys). See "Secrets" in README.md.
     quiet: true
 
+- name: Check the VAPID keys are set (run via ../deploy.sh)
+  ansible.builtin.assert:
+    that:
+      - lookup('env', 'MEGLIPPER_VAPID_PRIVATE_KEY') | length > 0
+      - meglipper_vapid_public_key | length > 0
+    fail_msg: >-
+      The VAPID keys are missing. MEGLIPPER_VAPID_PRIVATE_KEY comes from KeePassXC
+      (entry me-glipper.vapid.private) via ../deploy.sh, and meglipper_vapid_public_key
+      is set in roles/meglipper/defaults/main.yml. See "Secrets" in README.md.
+    quiet: true
+
 # --- Docker install (official apt repo) -------------------------------------
 
 - name: Install prerequisite packages
@@ -88,14 +99,17 @@
     state: directory
     mode: "0755"
 
-- name: Deliver the API keys (.env)
+- name: Deliver the API keys and VAPID keys (.env)
   ansible.builtin.copy:
     content: |
       ApiKeys={{ lookup('env', 'MEGLIPPER_API_KEYS') }}
       Admin__InitialUser={{ meglipper_initial_user }}
+      Vapid__PublicKey={{ meglipper_vapid_public_key }}
+      Vapid__PrivateKey={{ lookup('env', 'MEGLIPPER_VAPID_PRIVATE_KEY') }}
+      Vapid__Subject={{ meglipper_vapid_subject }}
     dest: "{{ meglipper_data_dir }}/.env"
     mode: "0600"
-  no_log: true   # keep the API keys out of the output
+  no_log: true   # keep the secrets out of the output
 
 # --- Deploy -----------------------------------------------------------------
 

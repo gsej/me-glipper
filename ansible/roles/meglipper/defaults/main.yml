@@ -15,3 +15,11 @@ meglipper_compose_file: docker-compose.yml
 # in as MEGLIPPER_API_KEYS. The DB is NOT copied — the app creates an empty one,
 # real data is restored out-of-band.
 meglipper_initial_user: gsej
+
+# Web Push (VAPID). The public key is not a secret; its private half is, and
+# deploy.sh reads it from KeePassXC (me-glipper.vapid.private) and passes it in as
+# MEGLIPPER_VAPID_PRIVATE_KEY. Generate the pair once with
+# `npx web-push generate-vapid-keys`; changing it breaks every device's reminders
+# until they are turned on again.
+meglipper_vapid_public_key: "BLvErVA9fdFoWOB_BWaezROj4g7ZvAkOF-If8BSJ9hri8jAuNJHWFPfFf2w_RXE76YRvhW7ifWl_FQOO9lw2h0w"
+meglipper_vapid_subject: "mailto:me-glipper@gsej.co.uk"

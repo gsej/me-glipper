@@ -44,8 +44,9 @@ The playbook:
 1. installs Docker,
 2. clones the public `me-glipper` repo to `/opt/me-glipper` (it builds from the
    box's clone, so push to `origin/master` first),
-3. writes `/opt/me-glipper-data/.env` with the API keys (from KeePassXC, via
-   `../deploy.sh`) and the initial admin user (the DB is **not** copied — the app creates an empty one; restore real data via the API
+3. writes `/opt/me-glipper-data/.env` with the API keys and the VAPID (Web Push)
+   private key (both from KeePassXC, via `../deploy.sh`), the VAPID public key and
+   the initial admin user (the DB is **not** copied — the app creates an empty one; restore real data via the API
    out-of-band),
 4. builds and starts the API and the frontend, then waits for `/api/healthz`
    and the frontend to respond.
