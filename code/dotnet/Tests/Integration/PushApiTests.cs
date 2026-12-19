@@ -185,6 +185,65 @@ public class PushApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ReminderTime_DefaultsToTheConfiguredTime()
+    {
+        var details = await Alice.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time");
+
+        details.Should().Be(new ReminderTimeDetails(null, "08:00", "Europe/London"));
+    }
+
+    [Fact]
+    public async Task ReminderTime_CanBeSetAndCleared()
+    {
+        var set = await Alice.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest("07:30"));
+        set.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Alice.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time"))!
+            .ReminderTime.Should().Be("07:30");
+
+        await Alice.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest(null));
+        (await Alice.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time"))!
+            .ReminderTime.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("8:00")]
+    [InlineData("25:00")]
+    [InlineData("morning")]
+    public async Task ReminderTime_ThatIsntHHmm_IsRejected(string value)
+    {
+        var response = await Alice.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest(value));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ReminderTime_WhileActingAsAManagedUser_IsTheRealCallers()
+    {
+        await Bob.GetAsync("/api/me");
+        await Alice.PutAsync($"/api/users/{ApiTestFactory.AliceUserId}/manages/{ApiTestFactory.BobUserId}", null);
+        var aliceActingAsBob = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        aliceActingAsBob.DefaultRequestHeaders.Add("X-Act-As", ApiTestFactory.BobUserId);
+
+        await aliceActingAsBob.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest("06:45"));
+
+        (await Alice.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time"))!.ReminderTime.Should().Be("06:45");
+        (await Bob.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time"))!.ReminderTime.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Backup_RoundTripsReminderTimes()
+    {
+        await Alice.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest("07:30"));
+        var backup = await Alice.GetFromJsonAsync<Backup>("/api/backup");
+        backup!.Users!.Single(u => u.UserId == ApiTestFactory.AliceUserId).ReminderTime.Should().Be("07:30");
+
+        await Alice.PutAsJsonAsync("/api/push/reminder-time", new UpdateReminderTimeRequest(null));
+        (await Alice.PostAsJsonAsync("/api/backup/restore", backup)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await Alice.GetFromJsonAsync<ReminderTimeDetails>("/api/push/reminder-time"))!.ReminderTime.Should().Be("07:30");
+    }
+
+    [Fact]
     public async Task Backup_DoesNotContainSubscriptions()
     {
         await Subscribe(Alice, Device("alice-phone"));

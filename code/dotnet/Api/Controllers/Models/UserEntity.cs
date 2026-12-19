@@ -16,4 +16,7 @@ public class UserEntity
 
     /// <summary>Admins can view every user and change their admin flag (see UserController).</summary>
     public bool IsAdmin { get; set; }
+
+    /// <summary>The user's daily reminder time ("HH:mm"), or null for the default (see ReminderSettings).</summary>
+    public string? ReminderTime { get; init; }
 }

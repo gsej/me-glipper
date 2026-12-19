@@ -34,7 +34,8 @@ public class DatabaseMigratorTests : IDisposable
             "Api.Migrations.0010_AddVialEvents",
             "Api.Migrations.0011_AddUserIsAdmin",
             "Api.Migrations.0012_AddManages",
-            "Api.Migrations.0013_AddPushSubscriptions");
+            "Api.Migrations.0013_AddPushSubscriptions",
+            "Api.Migrations.0014_AddUserReminders");
     }
 
     [Fact]

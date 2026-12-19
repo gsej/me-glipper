@@ -1,3 +1,4 @@
+using System.Globalization;
 using Api.Controllers.Models;
 using Microsoft.Data.Sqlite;
 
@@ -20,7 +21,7 @@ namespace Api.DataAccess
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT UserId, IsAdmin FROM Users ORDER BY UserId";
+            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime FROM Users ORDER BY UserId";
 
             var results = new List<UserEntity>();
             using var reader = await command.ExecuteReaderAsync();
@@ -36,7 +37,7 @@ namespace Api.DataAccess
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT UserId, IsAdmin FROM Users WHERE UserId = $userId";
+            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime FROM Users WHERE UserId = $userId";
             command.Parameters.AddWithValue("$userId", userId);
 
             using var reader = await command.ExecuteReaderAsync();
@@ -67,9 +68,11 @@ namespace Api.DataAccess
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var command = connection.CreateCommand();
-            command.CommandText = "INSERT INTO Users (UserId, IsAdmin) VALUES ($userId, $isAdmin)";
+            command.CommandText =
+                "INSERT INTO Users (UserId, IsAdmin, ReminderTime) VALUES ($userId, $isAdmin, $reminderTime)";
             command.Parameters.AddWithValue("$userId", entity.UserId);
             command.Parameters.AddWithValue("$isAdmin", entity.IsAdmin ? 1 : 0);
+            command.Parameters.AddWithValue("$reminderTime", (object?)entity.ReminderTime ?? DBNull.Value);
             await command.ExecuteNonQueryAsync();
         }
 
@@ -129,7 +132,65 @@ namespace Api.DataAccess
         }
 
         private static UserEntity ReadUserEntity(SqliteDataReader reader) =>
-            new(reader.GetString(0), reader.GetInt64(1) != 0);
+            new(reader.GetString(0), reader.GetInt64(1) != 0)
+            {
+                ReminderTime = reader.IsDBNull(2) ? null : reader.GetString(2),
+            };
+
+        /// <summary>Sets the user's reminder time ("HH:mm"), or null for the default. False if there is no such user.</summary>
+        public async Task<bool> SetReminderTimeAsync(string userId, string? reminderTime)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Users SET ReminderTime = $reminderTime WHERE UserId = $userId";
+            command.Parameters.AddWithValue("$userId", userId);
+            command.Parameters.AddWithValue("$reminderTime", (object?)reminderTime ?? DBNull.Value);
+            return await command.ExecuteNonQueryAsync() == 1;
+        }
+
+        /// <summary>
+        /// The users who could get a reminder: those with at least one push subscription, with
+        /// their reminder time and the local date their last reminder was dealt with.
+        /// </summary>
+        public async Task<IReadOnlyList<ReminderCandidate>> GetReminderCandidatesAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT u.UserId, u.ReminderTime, u.ReminderLastSentOn FROM Users u
+                WHERE EXISTS (SELECT 1 FROM PushSubscriptions p WHERE p.UserId = u.UserId)
+                ORDER BY u.UserId
+                """;
+
+            var results = new List<ReminderCandidate>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                results.Add(new ReminderCandidate(
+                    reader.GetString(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.IsDBNull(2)
+                        ? null
+                        : DateOnly.ParseExact(reader.GetString(2), LocalDateFormat, CultureInfo.InvariantCulture)));
+            }
+            return results;
+        }
+
+        /// <summary>Records that the user's reminder for <paramref name="localDate"/> has been dealt with.</summary>
+        public async Task MarkReminderSentAsync(string userId, DateOnly localDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Users SET ReminderLastSentOn = $date WHERE UserId = $userId";
+            command.Parameters.AddWithValue("$userId", userId);
+            command.Parameters.AddWithValue("$date", localDate.ToString(LocalDateFormat, CultureInfo.InvariantCulture));
+            await command.ExecuteNonQueryAsync();
+        }
+
+        private const string LocalDateFormat = "yyyy-MM-dd";
 
         /// <summary>Every "manages" relationship, ordered by manager then managed user.</summary>
         public async Task<IReadOnlyList<ManagesRecord>> GetManagesAsync()

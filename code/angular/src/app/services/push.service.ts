@@ -21,6 +21,16 @@ export interface PushSendResult {
   failed: number;
 }
 
+/** The real user's daily reminder time (the API's ReminderTimeDetails). */
+export interface ReminderTime {
+  /** "HH:mm", or null when using defaultTime. */
+  reminderTime: string | null;
+  /** "HH:mm". */
+  defaultTime: string;
+  /** The time zone both are in, e.g. Europe/London. */
+  timeZone: string;
+}
+
 /**
  * Web Push subscription for this device, through the Angular service worker. Subscriptions
  * belong to the real user (also while acting as someone), so the API ignores X-Act-As here.
@@ -99,6 +109,21 @@ export class PushService {
   sendTest(): Promise<PushSendResult> {
     return firstValueFrom(
       this.http.post<PushSendResult>(`${this.apiUrl}/api/push/test`, null),
+    );
+  }
+
+  getReminderTime(): Promise<ReminderTime> {
+    return firstValueFrom(
+      this.http.get<ReminderTime>(`${this.apiUrl}/api/push/reminder-time`),
+    );
+  }
+
+  /** Sets the reminder time ("HH:mm"), or null to use the default. */
+  setReminderTime(reminderTime: string | null): Promise<ReminderTime> {
+    return firstValueFrom(
+      this.http.put<ReminderTime>(`${this.apiUrl}/api/push/reminder-time`, {
+        reminderTime,
+      }),
     );
   }
 

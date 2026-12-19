@@ -65,6 +65,10 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   class specifically so it can be the factory's entry point.
 - **Repository tests** (`Tests/DataAccess/`) run against a temp SQLite file per
   test class.
+- **Push in tests:** `ApiTestFactory` always swaps in `FakePushDelivery` (it records what
+  would be sent and can be told to answer Expired/Failed per endpoint), so tests never reach a
+  real push service. It also sets `Reminders:Enabled=false`, so the background reminder
+  service doesn't run; job tests call `DoseReminderJob.RunOnceAsync(nowUtc)` with a fixed time.
 - Angular: the default CLI scaffold specs were removed. There are currently **no**
   Angular specs, so `ng test` errors with `TS18003` until a real spec is added.
   There's no CI: the frontend is only compiled when the box builds its Docker image.
@@ -94,11 +98,11 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   to anyone else); an admin can't remove their own admin flag. The first admin comes from
   `Admin__InitialUser`, applied at startup after the migrations, only while no user is an
   admin (`InitialAdmin.cs`). Backups include `isAdmin`; older backups without it keep the
-  current flags. The frontend shows admins a 7th page, `admin` (`components/admin-page/`).
+  current flags. Everyone gets the `me` page (`components/me-page/`): their own details,
+  their dosing intervals (read-only) and "Reminders on this device" (see Web Push reminders
+  below). Admins also get an 8th page after it, `admin` (`components/admin-page/`).
   Users can't be created from the UI; that still needs an API key in config. Same design
   as me-tracker. `GET /api/backup` and `POST /api/backup/restore` are admin-only too.
-  Everyone else gets a read-only last page, `me` (`components/me-page/`): their own details
-  and dosing intervals.
 - **"Manages" relationships** (`Manages` table, migration 0012: `ManagerUserId`,
   `ManagedUserId`, cascading on user delete) are set by an admin on the Users page via
   `PUT`/`DELETE /api/users/{managerId}/manages/{managedId}` (idempotent; managing yourself
@@ -115,6 +119,33 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   icon opposite π (`components/act-as/`) switches; an amber "Viewing as … · Stop" bar shows
   while acting as someone (with the non-admin pages only), and a 403 from `/api/me` then
   switches back. Same design as me-tracker.
+- **Web Push reminders.** Devices subscribe for dose-day notifications through the Angular
+  service worker (`PushService`, wrapping `SwPush`; not available under `ng serve`, where the
+  service worker is off).
+  - *Config:* the `Vapid` section (`PublicKey`, `PrivateKey`, `Subject`), checked at startup
+    (`VapidSettings`). Production's private key comes from KeePassXC via `deploy.sh`; a
+    dev-only pair is in `appsettings.Development.json`. Changing the pair invalidates every
+    subscription.
+  - *Subscriptions:* `PushSubscriptions` (migration 0013), one row per device keyed by
+    endpoint, cascading on user delete. Not in backups, but restore keeps the rows of users it
+    restores. Expired endpoints (404/410 from the push service) are deleted when a send finds
+    them (`PushSender`); delivery itself is behind `IPushDelivery` (`WebPushDelivery`, using
+    Lib.Net.Http.WebPush).
+  - *Endpoints* (`PushController`): `GET /api/push/public-key`, `POST`/`DELETE
+    /api/push/subscriptions`, `POST /api/push/test`, `GET`/`PUT /api/push/reminder-time`. All
+    act for the **real** user, also with `X-Act-As`: the device, and its reminder time, belong
+    to whoever holds it. The Me page hides the reminders section while acting as someone.
+  - *Daily reminders:* `DoseReminderService` runs `DoseReminderJob` at startup and every
+    5 minutes. A user with at least one device gets one notification a day, once their
+    reminder time has passed: their own doses and those of the users they manage that are due
+    today, or were due yesterday and still aren't logged; paused medications are skipped
+    (the pure rules are in `DoseReminderPlanner`; due dates come from `NextDoseService`, shared
+    with `/api/levels/next-doses`). The `Reminders` config section gives `DefaultTime`
+    (08:00) and `TimeZone` (Europe/London); days and times are local to it. `Users.ReminderTime`
+    (`"HH:mm"`, null = default) and `Users.ReminderLastSentOn` (local date, so a day is never
+    sent twice) come from migration 0014; a missed run sends late the same day. If every
+    device fails, the job tries again on the next run. `ReminderTime` is in backups;
+    `ReminderLastSentOn` isn't.
 - **Per-user isolation** is a real invariant — repositories filter by `userId`;
   one user must never read another's data. Keep it covered by tests.
 - **Doses are soft-deleted** (a `Deleted` flag); normal reads exclude them, the

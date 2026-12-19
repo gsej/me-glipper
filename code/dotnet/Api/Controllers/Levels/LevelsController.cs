@@ -23,18 +23,18 @@ public class LevelsController : ControllerBase
 
     private readonly DoseRepository _doseRepository;
     private readonly MedicationRepository _medicationRepository;
-    private readonly UserMedicationRepository _userMedicationRepository;
+    private readonly NextDoseService _nextDoseService;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public LevelsController(
         DoseRepository doseRepository,
         MedicationRepository medicationRepository,
-        UserMedicationRepository userMedicationRepository,
+        NextDoseService nextDoseService,
         IHttpContextAccessor httpContextAccessor)
     {
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
-        _userMedicationRepository = userMedicationRepository;
+        _nextDoseService = nextDoseService;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -71,37 +71,7 @@ public class LevelsController : ControllerBase
     public async Task<NextDosesResponse> GetNextDoses()
     {
         var userId = (string)_httpContextAccessor.HttpContext!.Items[ApiKeyAuthFilter.UserIdKeyname]!;
-        var entities = await _doseRepository.GetAllAsync(userId);
-        var medications = await _medicationRepository.GetAllAsync();
-        var settings = (await _userMedicationRepository.GetAllAsync(userId))
-            .ToDictionary(s => s.MedicationId);
-        var now = DateTime.UtcNow;
-
-        var nextDoses = new List<NextDose>();
-        foreach (var medication in medications)
-        {
-            var last = entities
-                .Where(e => e.MedicationId == medication.MedicationId)
-                .MaxBy(e => e.TakenAt);
-            if (last is null)
-                continue;
-
-            settings.TryGetValue(medication.MedicationId, out var setting);
-            var intervalDays = (double?)setting?.DosingIntervalDays ?? medication.DefaultDosingIntervalDays;
-            var nextDueAt = NextDoseRules.NextDueAt(last.TakenAt, intervalDays);
-            if (!NextDoseRules.IsCurrent(nextDueAt, now))
-                continue;
-
-            nextDoses.Add(new NextDose(
-                medication.Name,
-                intervalDays,
-                last.TakenAt,
-                (double)last.DoseAmountMg,
-                nextDueAt,
-                setting?.PausedAt));
-        }
-
-        return new NextDosesResponse(nextDoses);
+        return new NextDosesResponse(await _nextDoseService.GetNextDosesAsync(userId, DateTime.UtcNow));
     }
 
     /// <summary>

@@ -55,6 +55,8 @@ public class ApiTestFactory : WebApplicationFactory<Program>
                 ["Vapid:PublicKey"] = VapidPublicKey,
                 ["Vapid:PrivateKey"] = VapidPrivateKey,
                 ["Vapid:Subject"] = "mailto:test@example.com",
+                // Tests run DoseReminderJob themselves, with their own clock.
+                ["Reminders:Enabled"] = "false",
             });
         });
         builder.ConfigureTestServices(services =>

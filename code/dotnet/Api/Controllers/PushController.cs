@@ -14,6 +14,15 @@ public record PushSubscriptionRequest(string Endpoint, string P256dh, string Aut
 public record PushUnsubscribeRequest(string Endpoint);
 
 /// <summary>
+/// The caller's daily reminder time: <paramref name="ReminderTime"/> ("HH:mm") or null for
+/// <paramref name="DefaultTime"/>, both in <paramref name="TimeZone"/>.
+/// </summary>
+public record ReminderTimeDetails(string? ReminderTime, string DefaultTime, string TimeZone);
+
+/// <summary>"HH:mm", or null to use the default.</summary>
+public record UpdateReminderTimeRequest(string? ReminderTime);
+
+/// <summary>
 /// Web Push: devices subscribe here to get reminders, and can ask for a test notification.
 /// A device belongs to whoever is holding it, so everything here is for the real caller, also
 /// while they are acting as a managed user.
@@ -26,12 +35,21 @@ public class PushController : ControllerBase
     private readonly PushSubscriptionRepository _repository;
     private readonly PushSender _sender;
     private readonly VapidSettings _vapid;
+    private readonly UserRepository _userRepository;
+    private readonly ReminderSettings _reminderSettings;
 
-    public PushController(PushSubscriptionRepository repository, PushSender sender, VapidSettings vapid)
+    public PushController(
+        PushSubscriptionRepository repository,
+        PushSender sender,
+        VapidSettings vapid,
+        UserRepository userRepository,
+        ReminderSettings reminderSettings)
     {
         _repository = repository;
         _sender = sender;
         _vapid = vapid;
+        _userRepository = userRepository;
+        _reminderSettings = reminderSettings;
     }
 
     private string RealUserId =>
@@ -65,6 +83,34 @@ public class PushController : ControllerBase
         await _repository.DeleteAsync(RealUserId, request.Endpoint);
         return NoContent();
     }
+
+    /// <summary>The caller's daily reminder time.</summary>
+    [HttpGet("reminder-time")]
+    public async Task<ReminderTimeDetails> GetReminderTime()
+    {
+        // The auth filter guarantees the caller's row exists.
+        var user = await _userRepository.GetByIdAsync(RealUserId);
+        return ToDetails(user!.ReminderTime);
+    }
+
+    /// <summary>Sets the caller's daily reminder time ("HH:mm"), or null for the default.</summary>
+    [HttpPut("reminder-time")]
+    public async Task<ActionResult<ReminderTimeDetails>> SetReminderTime(UpdateReminderTimeRequest request)
+    {
+        string? reminderTime = null;
+        if (request.ReminderTime is not null)
+        {
+            if (!ReminderSettings.TryParseTime(request.ReminderTime, out var time))
+                return BadRequest("ReminderTime must be a time like 08:00");
+            reminderTime = ReminderSettings.FormatTime(time);
+        }
+
+        await _userRepository.SetReminderTimeAsync(RealUserId, reminderTime);
+        return ToDetails(reminderTime);
+    }
+
+    private ReminderTimeDetails ToDetails(string? reminderTime) =>
+        new(reminderTime, ReminderSettings.FormatTime(_reminderSettings.DefaultTime), _reminderSettings.TimeZone.Id);
 
     /// <summary>Sends a test notification to every device the caller has subscribed.</summary>
     [HttpPost("test")]

@@ -107,6 +107,12 @@ public class Program
         builder.Services.AddHttpClient<IPushDelivery, WebPushDelivery>();
         builder.Services.AddScoped<PushSender>();
 
+        builder.Services.AddScoped<Controllers.Levels.NextDoseService>();
+        builder.Services.AddSingleton<ReminderSettings>();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddScoped<DoseReminderJob>();
+        builder.Services.AddHostedService<DoseReminderService>();
+
         var app = builder.Build();
 
         // Bring the database schema up to date before serving any requests.
@@ -117,6 +123,7 @@ public class Program
         app.Services.GetRequiredService<ApiKeyStore>();
         // Likewise the VAPID (Web Push) settings.
         app.Services.GetRequiredService<VapidSettings>();
+        app.Services.GetRequiredService<ReminderSettings>();
 
         InitialAdmin.Ensure(app);
 
