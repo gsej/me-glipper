@@ -1,6 +1,6 @@
 # M900 (ThinkCentre) environment — NON-SECRET config. Committed.
-# The Proxmox password is in ~/.config/homelab/secrets.env. Use the wrapper,
-# ./apply-m900.sh, which loads it and selects the `m900` workspace.
+# The Proxmox password comes from KeePassXC (proxmox-m900.root.password). Use the
+# wrapper, ./apply-m900.sh, which reads it and selects the `m900` workspace.
 
 # --- Proxmox connection ---
 proxmox_endpoint = "https://192.168.1.220:8006/"
