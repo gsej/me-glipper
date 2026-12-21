@@ -24,32 +24,77 @@
       </div>
     </div>
 
-    <!-- Dose amount -->
+    <!-- Dose amount: in mg, or as the volume drawn from the current vial -->
     <div class="mb-4">
-      <label for="medication-dose-doseAmountMg" class="block text-sm font-medium text-gray-700 mb-1"
-        >Dose (mg)</label
-      >
-      <input
-        type="number"
-        id="medication-dose-doseAmountMg"
-        formControlName="doseAmountMg"
-        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
-        step="0.25"
-        min="0"
-        inputmode="decimal"
-      />
-      @if (drawText) {
-        <div class="text-sm text-gray-600 mt-1 text-center">
-          Draw <span class="font-semibold text-gray-900">{{ drawText }}</span> from current vial
-          @if (leftText && !notEnoughLeft) {
-            <span> · {{ leftText }}</span>
+      <div class="flex items-center justify-between mb-1">
+        <label
+          [for]="isVolumeMode ? 'medication-dose-drawAmount' : 'medication-dose-doseAmountMg'"
+          class="block text-sm font-medium text-gray-700"
+          >{{ isVolumeMode ? 'Volume drawn (' + mode + ')' : 'Dose (mg)' }}</label
+        >
+        <div class="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs" role="group">
+          @for (m of modes; track m) {
+            <button
+              type="button"
+              (click)="setMode(m)"
+              [disabled]="m !== 'mg' && !vial"
+              [title]="m !== 'mg' && !vial ? 'No current vial' : ''"
+              [ngClass]="
+                mode === m
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              "
+              class="px-2 py-1 border-l border-gray-300 first:border-l-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+            >
+              {{ m }}
+            </button>
           }
         </div>
-        @if (notEnoughLeft) {
-          <div class="text-sm text-amber-600 mt-1 text-center">
-            Only {{ leftText }} in current vial
+      </div>
+      @if (isVolumeMode) {
+        <input
+          type="number"
+          id="medication-dose-drawAmount"
+          formControlName="drawAmount"
+          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
+          [step]="mode === 'units' ? 0.5 : 0.01"
+          min="0"
+          inputmode="decimal"
+        />
+        @if (calculatedMgText) {
+          <div class="text-sm text-gray-600 mt-1 text-center">
+            = <span class="font-semibold text-gray-900">{{ calculatedMgText }}</span>
+            @if (otherVolumeText) {
+              <span> ({{ otherVolumeText }})</span>
+            }
+            @if (leftText && !notEnoughLeft) {
+              <span> · {{ leftText }}</span>
+            }
           </div>
         }
+      } @else {
+        <input
+          type="number"
+          id="medication-dose-doseAmountMg"
+          formControlName="doseAmountMg"
+          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
+          step="0.25"
+          min="0"
+          inputmode="decimal"
+        />
+        @if (drawText) {
+          <div class="text-sm text-gray-600 mt-1 text-center">
+            Draw <span class="font-semibold text-gray-900">{{ drawText }}</span> from current vial
+            @if (leftText && !notEnoughLeft) {
+              <span> · {{ leftText }}</span>
+            }
+          </div>
+        }
+      }
+      @if (notEnoughLeft) {
+        <div class="text-sm text-amber-600 mt-1 text-center">
+          Only {{ leftText }} in current vial
+        </div>
       }
     </div>
 
@@ -77,7 +122,7 @@
 
     <button
       type="submit"
-      [disabled]="!doseForm.valid"
+      [disabled]="!canSave"
       class="w-full bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
     >
       Save dose
