@@ -1,6 +1,6 @@
 <div class="w-full h-[calc(100%-3rem)] flex flex-col">
   <h2 class="text-xl font-bold text-blue-500 mb-[18px] text-center pt-2.5">Vial history</h2>
-  <div class="w-full flex-1 overflow-y-auto min-h-0 px-4">
+  <div #historyList class="w-full flex-1 overflow-y-auto min-h-0 px-4">
     @if (loadError) {
       <div class="text-sm text-red-500 mb-3">Couldn't load the vial history</div>
     } @else if (loaded && history.length === 0) {
@@ -8,7 +8,10 @@
     }
 
     @for (item of history; track item.vial.vialId) {
-      <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-3">
+      <div
+        class="bg-white rounded-lg shadow-sm border border-gray-200 mb-3"
+        [attr.id]="'vial-' + item.vial.vialId"
+      >
         <button
           type="button"
           (click)="toggle(item)"
@@ -48,7 +51,11 @@
         @if (isExpanded(item)) {
           <ul class="border-t border-gray-100 px-4 py-2">
             @for (event of item.events; track event.vialEventId; let i = $index) {
-              <li class="py-1.5 text-sm flex justify-between gap-3 border-b border-gray-50 last:border-b-0">
+              <li
+                class="py-1.5 text-sm flex justify-between gap-3 border-b border-gray-50 last:border-b-0"
+                [class.bg-blue-50]="isHighlighted(event)"
+                [attr.id]="event.doseId ? 'dose-' + event.doseId : null"
+              >
                 <div>
                   <div class="text-gray-500 text-xs">
                     {{ eventDate(event).value | date: eventDate(event).format }}
