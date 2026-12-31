@@ -8,7 +8,7 @@ public class VialEntity
     }
 
     public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn, DateOnly? finishedOn = null,
-        decimal? remainingMg = null, string? notes = null)
+        decimal? remainingMg = null, string? notes = null, string? description = null)
     {
         VialId = vialId;
         UserId = userId;
@@ -20,6 +20,7 @@ public class VialEntity
         // A new vial is full.
         RemainingMg = remainingMg ?? initialAmountMg;
         Notes = notes;
+        Description = description;
     }
 
     public Guid VialId { get; init; }
@@ -54,4 +55,10 @@ public class VialEntity
 
     /// <summary>An optional free-text note (e.g. where the vial came from), or null.</summary>
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// An optional free-text description to help identify the vial (e.g. "Blue Pep Pen"), or
+    /// null. Need not be unique.
+    /// </summary>
+    public string? Description { get; set; }
 }

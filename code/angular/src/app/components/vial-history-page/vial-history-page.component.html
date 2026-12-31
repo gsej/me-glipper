@@ -30,6 +30,9 @@
               </span>
             }
           </div>
+          @if (item.vial.description) {
+            <div class="text-sm text-gray-700 mt-0.5">{{ item.vial.description }}</div>
+          }
           <div class="text-sm text-gray-600 mt-1">
             Started {{ item.vial.startedOn | date: 'd MMM y' }} ·
             {{ item.vial.initialAmountMg | number: '1.0-3' }} mg in
@@ -76,6 +79,9 @@
                         Corrected to {{ event.initialAmountMg | number: '1.0-3' }} mg in
                         {{ event.initialVolumeMl | number: '1.0-3' }} ml, started
                         {{ event.startedOn | date: 'd MMM y' }}
+                        @if (event.description) {
+                          <span class="text-gray-500">· {{ event.description }}</span>
+                        }
                         @if (event.notes) {
                           <span class="text-gray-500 italic">· {{ event.notes }}</span>
                         }

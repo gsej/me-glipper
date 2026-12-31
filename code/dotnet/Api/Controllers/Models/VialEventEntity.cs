@@ -39,5 +39,7 @@ public class VialEventEntity
 
     public string? Notes { get; init; }
 
+    public string? Description { get; init; }
+
     public DateOnly? FinishedOn { get; init; }
 }

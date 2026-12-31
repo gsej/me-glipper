@@ -23,7 +23,7 @@ import { DoseService } from '../../services/dose.service';
 
 /**
  * Every vial the user has had, of every medication: active vials first, then finished ones,
- * most recently started first. Each card shows the vial's contents, note and how long it has
+ * most recently started first. Each card shows the vial's contents, description, note and how long it has
  * been (or was) in use, and a timeline of the changes made to it (started, each dose drawn,
  * corrections, remaining amount set by hand, finished) with how much was left after each. Active vials are expanded; finished
  * ones are collapsed until tapped, and can be reopened (e.g. if finished by mistake) while the

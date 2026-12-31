@@ -107,6 +107,9 @@
             >
               @if (vial) {
                 <span>Vial started {{ vial.startedOn | date: "d MMM y" }}</span>
+                @if (vial.description) {
+                  <span> · {{ vial.description }}</span>
+                }
                 @if (vial.notes) {
                   <span> · {{ vial.notes }}</span>
                 }

@@ -47,6 +47,21 @@ public class VialHistoryApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Description_IsRecordedOnTheStartedAndCorrectedEvents()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m, description: "Blue Pep Pen");
+
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, Description: "Red Pep Pen"));
+
+        var events = (await GetHistoryAsync(client)).Single().Events;
+        events.Select(e => e.EventType).Should().Equal("Started", "Corrected");
+        events[0].Description.Should().Be("Blue Pep Pen");
+        events[1].Description.Should().Be("Red Pep Pen");
+        (await GetHistoryAsync(client)).Single().Vial.Description.Should().Be("Red Pep Pen");
+    }
+
+    [Fact]
     public async Task DeletingADose_RemovesItFromTheHistory_WhetherTheVialIsActiveOrFinished()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
@@ -128,10 +143,11 @@ public class VialHistoryApiTests : IDisposable
         (await client.GetFromJsonAsync<List<VialHistoryRecord>>("/api/vials/history"))!;
 
     private static async Task<VialRecord> StartAsync(
-        HttpClient client, string medicationName, decimal amountMg, string? notes = null, DateOnly? startedOn = null)
+        HttpClient client, string medicationName, decimal amountMg, string? notes = null, DateOnly? startedOn = null,
+        string? description = null)
     {
         var response = await client.PostAsJsonAsync("/api/vials",
-            new StartVialRequest(medicationName, amountMg, 2m, startedOn ?? Started, notes));
+            new StartVialRequest(medicationName, amountMg, 2m, startedOn ?? Started, notes, description));
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<VialRecord>())!;
     }

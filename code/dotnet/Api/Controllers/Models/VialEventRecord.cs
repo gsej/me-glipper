@@ -12,4 +12,5 @@ public record VialEventRecord(
     decimal? InitialVolumeMl = null,
     DateOnly? StartedOn = null,
     string? Notes = null,
-    DateOnly? FinishedOn = null);
+    DateOnly? FinishedOn = null,
+    string? Description = null);

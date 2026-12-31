@@ -172,7 +172,9 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   one active (`FinishedOn IS NULL`), enforced by a partial unique index on
   `(UserId, MedicationId)`. Each has `InitialAmountMg` (medication in it) and
   `InitialVolumeMl` (liquid it was made up with), both `> 0`, `RemainingMg`, `StartedOn`,
-  `FinishedOn` and optional `Notes` (same rules as a dose's).
+  `FinishedOn`, and two optional free-text fields: `Notes` (same rules as a dose's) and
+  `Description` (to help identify the vial, e.g. "Blue Pep Pen"; need not be unique). Both are
+  carried on the vial's `Started`/`Corrected` history events.
   - *Endpoints* (`VialsController`): `GET /api/vials` (active ones only), `GET
     /api/vials/history` (all, with their events), `POST /api/vials` (start; 409 if one is
     active), and by id `PUT /api/vials/{vialId}` (correct), `POST …/finish` and `POST

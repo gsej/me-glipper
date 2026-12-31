@@ -186,7 +186,8 @@ public class BackupController : ControllerBase
                 vial.StartedOn,
                 vial.FinishedOn,
                 vial.RemainingMg,
-                vial.Notes));
+                vial.Notes,
+                vial.Description));
         }
         foreach (var doseRecord in backup.DoseRecords)
         {
@@ -214,6 +215,7 @@ public class BackupController : ControllerBase
                 InitialVolumeMl = vialEvent.InitialVolumeMl,
                 StartedOn = vialEvent.StartedOn,
                 Notes = vialEvent.Notes,
+                Description = vialEvent.Description,
                 FinishedOn = vialEvent.FinishedOn,
             });
         }

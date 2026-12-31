@@ -14,7 +14,7 @@ public class VialEventRepository
 {
     private const string SelectEvents =
         "SELECT e.VialEventId, e.VialId, e.EventType, e.OccurredAt, e.DoseId, e.AmountMg, " +
-        "e.InitialAmountMg, e.InitialVolumeMl, e.StartedOn, e.Notes, e.FinishedOn " +
+        "e.InitialAmountMg, e.InitialVolumeMl, e.StartedOn, e.Notes, e.FinishedOn, e.Description " +
         "FROM VialEvents e";
 
     // Started always comes first; everything else is in the order it occurred.
@@ -81,9 +81,9 @@ public class VialEventRepository
         command.Transaction = transaction;
         command.CommandText =
             "INSERT INTO VialEvents (VialEventId, VialId, EventType, OccurredAt, DoseId, AmountMg, " +
-            "InitialAmountMg, InitialVolumeMl, StartedOn, Notes, FinishedOn) " +
+            "InitialAmountMg, InitialVolumeMl, StartedOn, Notes, FinishedOn, Description) " +
             "VALUES ($vialEventId, $vialId, $eventType, $occurredAt, $doseId, $amountMg, " +
-            "$initialAmountMg, $initialVolumeMl, $startedOn, $notes, $finishedOn)";
+            "$initialAmountMg, $initialVolumeMl, $startedOn, $notes, $finishedOn, $description)";
         command.Parameters.AddWithValue("$vialEventId", keepId ? entity.VialEventId : DBNull.Value);
         command.Parameters.AddWithValue("$vialId", entity.VialId.ToString());
         command.Parameters.AddWithValue("$eventType", entity.EventType);
@@ -95,6 +95,7 @@ public class VialEventRepository
         command.Parameters.AddWithValue("$startedOn", Date(entity.StartedOn));
         command.Parameters.AddWithValue("$notes", (object?)entity.Notes ?? DBNull.Value);
         command.Parameters.AddWithValue("$finishedOn", Date(entity.FinishedOn));
+        command.Parameters.AddWithValue("$description", (object?)entity.Description ?? DBNull.Value);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -150,6 +151,7 @@ public class VialEventRepository
                 StartedOn = ReadDate(reader, 8),
                 Notes = reader.IsDBNull(9) ? null : reader.GetString(9),
                 FinishedOn = ReadDate(reader, 10),
+                Description = reader.IsDBNull(11) ? null : reader.GetString(11),
             });
         }
         return results;

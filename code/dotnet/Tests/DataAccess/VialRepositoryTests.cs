@@ -46,6 +46,7 @@ public class VialRepositoryTests : IDisposable
         // Not given a remaining amount, a vial is full.
         vial.RemainingMg.Should().Be(10.5m);
         vial.Notes.Should().BeNull();
+        vial.Description.Should().BeNull();
     }
 
     [Fact]
@@ -59,6 +60,28 @@ public class VialRepositoryTests : IDisposable
         await _repository.UpdateAsync(vial);
 
         (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AddThenUpdate_RoundTripsTheDescription_AndStoresABlankDescriptionAsNone()
+    {
+        var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, description: "Blue Pep Pen");
+        await _repository.AddAsync(vial);
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Description.Should().Be("Blue Pep Pen");
+
+        vial.Description = "  ";
+        await _repository.UpdateAsync(vial);
+
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Description.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Add_AllowsTheSameDescriptionOnTwoVials()
+    {
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, Finished, description: "Blue Pep Pen"));
+        await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.TirzepatideId, 10m, 2m, Started, description: "Blue Pep Pen"));
+
+        (await _repository.GetAllAsync()).Should().HaveCount(2).And.OnlyContain(v => v.Description == "Blue Pep Pen");
     }
 
     [Fact]

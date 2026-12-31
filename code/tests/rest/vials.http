@@ -11,7 +11,8 @@ X-Api-Key: apikey
     "medicationName": "Tirzepatide",
     "initialAmountMg": 10,
     "initialVolumeMl": 2,
-    "startedOn": "2025-03-14"
+    "startedOn": "2025-03-14",
+    "description": "Blue Pep Pen"
 }
 
 ### get the user's active vials
@@ -27,7 +28,8 @@ X-Api-Key: apikey
     "initialAmountMg": 10,
     "initialVolumeMl": 2.5,
     "startedOn": "2025-03-14",
-    "remainingMg": 7.5
+    "remainingMg": 7.5,
+    "description": "Blue Pep Pen"
 }
 
 ### mark a vial finished

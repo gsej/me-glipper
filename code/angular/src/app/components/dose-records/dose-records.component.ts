@@ -26,11 +26,11 @@ export class DoseRecordsComponent implements OnInit {
   editingId: string | null = null;
   editValue = '';
 
-  // Vials by id, for the start date and note shown on a dose drawn from one.
+  // Vials by id, for the start date, description and note shown on a dose drawn from one.
   private vials = new Map<string, Vial>();
 
   constructor() {
-    // Corrections can change a vial's start date or note, so reload the summaries.
+    // Corrections can change a vial's start date, description or note, so reload the summaries.
     this.vialService.vialsChanged$
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.loadVials());

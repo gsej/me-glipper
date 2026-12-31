@@ -73,7 +73,7 @@ public class VialsController : ControllerBase
 
         var entity = new VialEntity(
             Guid.NewGuid(), userId, medication.MedicationId, request.InitialAmountMg, request.InitialVolumeMl,
-            request.StartedOn!.Value, notes: NormaliseNotes(request.Notes))
+            request.StartedOn!.Value, notes: NullIfBlank(request.Notes), description: NullIfBlank(request.Description))
         {
             MedicationName = medication.Name,
         };
@@ -91,7 +91,7 @@ public class VialsController : ControllerBase
     }
 
     /// <summary>
-    /// Corrects a vial's contents, start date, remaining amount (e.g. after a spillage) and note.
+    /// Corrects a vial's contents, start date, remaining amount (e.g. after a spillage), note and description.
     /// Finished vials can be corrected too.
     /// </summary>
     [HttpPut("{vialId:guid}")]
@@ -107,12 +107,14 @@ public class VialsController : ControllerBase
             return BadRequest("A vial can't start after the date it was finished.");
         }
 
-        var notes = NormaliseNotes(request.Notes);
+        var notes = NullIfBlank(request.Notes);
+        var description = NullIfBlank(request.Description);
         var corrected =
             entity.InitialAmountMg != request.InitialAmountMg ||
             entity.InitialVolumeMl != request.InitialVolumeMl ||
             entity.StartedOn != request.StartedOn!.Value ||
-            entity.Notes != notes;
+            entity.Notes != notes ||
+            entity.Description != description;
         var remainingSet = entity.RemainingMg != request.RemainingMg!.Value;
 
         entity.InitialAmountMg = request.InitialAmountMg;
@@ -120,8 +122,9 @@ public class VialsController : ControllerBase
         entity.StartedOn = request.StartedOn!.Value;
         entity.RemainingMg = request.RemainingMg!.Value;
         entity.Notes = notes;
+        entity.Description = description;
 
-        // Record what changed: a correction to the contents, start date or note, and/or a new
+        // Record what changed: a correction to the contents, start date, note or description, and/or a new
         // remaining amount. Saving with nothing changed records nothing.
         var now = DateTime.UtcNow;
         var events = new List<VialEventEntity>();
@@ -136,6 +139,7 @@ public class VialsController : ControllerBase
                 InitialVolumeMl = entity.InitialVolumeMl,
                 StartedOn = entity.StartedOn,
                 Notes = entity.Notes,
+                Description = entity.Description,
             });
         }
         if (remainingSet)
@@ -208,12 +212,12 @@ public class VialsController : ControllerBase
 
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
-        entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes);
+        entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes, entity.Description);
 
     internal static VialEventRecord ToRecord(VialEventEntity entity) => new(
         entity.VialEventId, entity.VialId, entity.EventType, entity.OccurredAt, entity.DoseId, entity.AmountMg,
-        entity.InitialAmountMg, entity.InitialVolumeMl, entity.StartedOn, entity.Notes, entity.FinishedOn);
+        entity.InitialAmountMg, entity.InitialVolumeMl, entity.StartedOn, entity.Notes, entity.FinishedOn, entity.Description);
 
-    // A blank note is no note, so the returned vial matches what is stored.
-    private static string? NormaliseNotes(string? notes) => string.IsNullOrWhiteSpace(notes) ? null : notes;
+    // A blank note or description is none, so the returned vial matches what is stored.
+    private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 }

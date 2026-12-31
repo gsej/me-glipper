@@ -32,12 +32,15 @@ interface VialValues {
   remainingMg: number | null;
   // Null when there is no note.
   notes: string | null;
+  // Null when there is no description.
+  description: string | null;
 }
 
 /**
  * The user's current (active) vial of one medication, chosen from a dropdown: how much
  * medication it was made up with (mg), in how much liquid (ml), the date it was started,
- * (read-only) its age in days and an optional note (e.g. where it came from). With no active vial, the form starts one; with one, its values
+ * (read-only) its age in days, an optional description to help identify it and an optional note
+ * (e.g. where it came from). With no active vial, the form starts one; with one, its values
  * and how much is left (reduced by each dose, editable e.g. after a spillage) can be corrected
  * and saved (or reset to the saved values), and it can be marked finished,
  * leaving the medication with no active vial until the next is started.
@@ -77,6 +80,7 @@ export class VialPageComponent implements OnInit {
     // Required only with an active vial (see remainingInvalid).
     remainingMg: this.fb.control<number | null>(null, [Validators.min(0)]),
     notes: this.fb.control<string | null>(null, [Validators.maxLength(200)]),
+    description: this.fb.control<string | null>(null, [Validators.maxLength(200)]),
   });
 
   // The active vials, by medication name.
@@ -200,6 +204,7 @@ export class VialPageComponent implements OnInit {
           startedOn: vial.startedOn,
           remainingMg: vial.remainingMg,
           notes: vial.notes,
+          description: vial.description,
         }
       : {
           initialAmountMg: null,
@@ -207,6 +212,7 @@ export class VialPageComponent implements OnInit {
           startedOn: this.today,
           remainingMg: null,
           notes: null,
+          description: null,
         };
   }
 
@@ -219,7 +225,8 @@ export class VialPageComponent implements OnInit {
       toNumber(value.initialVolumeMl) !== saved.initialVolumeMl ||
       (value.startedOn || null) !== saved.startedOn ||
       toNumber(value.remainingMg) !== saved.remainingMg ||
-      toNotes(value.notes) !== saved.notes
+      toNotes(value.notes) !== saved.notes ||
+      toNotes(value.description) !== saved.description
     );
   }
 
@@ -251,6 +258,7 @@ export class VialPageComponent implements OnInit {
       initialVolumeMl: Number(value.initialVolumeMl),
       startedOn: value.startedOn!,
       notes: toNotes(value.notes),
+      description: toNotes(value.description),
     };
     const active = this.savedVial;
 
@@ -402,7 +410,7 @@ function daysBetween(from: string, to: string): number {
   return Math.round((toUtc(to) - toUtc(from)) / 86_400_000);
 }
 
-/** A note input's value, or null when blank (as the API stores it). */
+/** A note or description input's value, or null when blank (as the API stores it). */
 function toNotes(value: string | null | undefined): string | null {
   return value == null || value.trim() === '' ? null : value;
 }

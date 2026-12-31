@@ -22,9 +22,11 @@ export interface Vial {
   remainingMg: number;
   // An optional free-text note (e.g. where the vial came from), or null.
   notes: string | null;
+  // An optional free-text description to help identify the vial (need not be unique), or null.
+  description: string | null;
 }
 
-/** A vial's contents, start date and note, as entered when starting or correcting it. */
+/** A vial's contents, start date and note/description, as entered when starting or correcting it. */
 export interface VialContents {
   initialAmountMg: number;
   initialVolumeMl: number;
@@ -32,6 +34,8 @@ export interface VialContents {
   startedOn: string;
   // Blank or null for no note.
   notes: string | null;
+  // Blank or null for no description.
+  description: string | null;
 }
 
 /** A correction to a vial: its contents and start date, and how much is left (0 or more). */
@@ -44,7 +48,7 @@ export type VialEventType = 'Started' | 'DoseDrawn' | 'RemainingSet' | 'Correcte
 
 /**
  * One change to a vial. Which of the optional values are set depends on the type: Started and
- * Corrected carry the vial's contents, start date and note (after the change); DoseDrawn the
+ * Corrected carry the vial's contents, start date, note and description (after the change); DoseDrawn the
  * dose (amountMg); RemainingSet the new remaining amount (amountMg); Finished the date.
  * A deleted dose is treated as never taken, so its DoseDrawn event is removed; likewise the
  * Finished event of a reopened vial.
@@ -63,6 +67,7 @@ export interface VialEvent {
   startedOn: string | null;
   notes: string | null;
   finishedOn: string | null;
+  description: string | null;
 }
 
 /** A vial with its history: Started first, then the other changes in the order they occurred. */
@@ -169,7 +174,7 @@ export class VialService {
       .pipe(tap(() => this.vialsChangedSubject.next()));
   }
 
-  /** Corrects a vial's contents, start date and remaining amount. */
+  /** Corrects a vial's contents, start date, note, description and remaining amount. */
   updateVial(vialId: string, correction: VialCorrection): Observable<void> {
     return this.http
       .put<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}`, correction)

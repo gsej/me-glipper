@@ -188,6 +188,38 @@ public class VialsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task StartThenUpdate_SavesTheDescription_AndABlankDescriptionIsNone()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+
+        var start = await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Semaglutide", 5m, 2m, Started, Description: "Blue Pep Pen"));
+        var vial = (await start.Content.ReadFromJsonAsync<VialRecord>())!;
+        vial.Description.Should().Be("Blue Pep Pen");
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Description.Should().Be("Blue Pep Pen");
+
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, Description: "Red Pep Pen"));
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Description.Should().Be("Red Pep Pen");
+
+        await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, Description: " "));
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Description.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StartOrUpdate_WithADescriptionOver200Characters_ReturnsBadRequest()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        var longDescription = new string('x', 201);
+
+        var start = await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Tirzepatide", 5m, 2m, Started, Description: longDescription));
+        var put = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}", new UpdateVialRequest(5m, 2m, Started, 5m, Description: longDescription));
+
+        start.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Description.Should().BeNull();
+    }
+
+    [Fact]
     public async Task StartOrUpdate_WithANoteOver200Characters_ReturnsBadRequest()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
