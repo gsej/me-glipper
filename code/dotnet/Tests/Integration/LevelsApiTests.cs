@@ -100,6 +100,30 @@ public class LevelsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Series_LeavesOutDosesFromAnIneffectiveVial_AndPutsThemBackWhenCleared()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var firstDoseAt = DateTime.UtcNow.AddDays(-10);
+        var secondDoseAt = DateTime.UtcNow.AddDays(-1);
+        var firstVial = await StartVialAsync(client, "Semaglutide", 5m, new DateOnly(2025, 3, 1));
+        await client.PostAsJsonAsync("/api/dose", new CreateDoseRequest(firstDoseAt, "Semaglutide", 1m));
+        await client.PostAsJsonAsync($"/api/vials/{firstVial.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 3, 14)));
+        await StartVialAsync(client, "Semaglutide", 5m, new DateOnly(2025, 3, 15));
+        await client.PostAsJsonAsync("/api/dose", new CreateDoseRequest(secondDoseAt, "Semaglutide", 1m));
+
+        await client.PutAsJsonAsync($"/api/vials/{firstVial.VialId}/ineffective", new UpdateVialIneffectiveRequest(true));
+        var series = await client.GetFromJsonAsync<LevelSeriesResponse>("/api/levels/series");
+
+        // Only the dose from the effective vial is left: the series starts at that dose.
+        series!.Series.Should().ContainSingle();
+        series.Times[0].Should().BeCloseTo(secondDoseAt, TimeSpan.FromMilliseconds(1));
+
+        await client.PutAsJsonAsync($"/api/vials/{firstVial.VialId}/ineffective", new UpdateVialIneffectiveRequest(false));
+        var restored = await client.GetFromJsonAsync<LevelSeriesResponse>("/api/levels/series");
+        restored!.Times[0].Should().BeCloseTo(firstDoseAt, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
     public async Task NextDoses_WithoutApiKey_ReturnsUnauthorized()
     {
         var client = _factory.CreateClientWithKey(null);
@@ -213,5 +237,12 @@ public class LevelsApiTests : IDisposable
         response.NextDoses.Single(d => d.MedicationName == "Retatrutide").PausedAt
             .Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
         response.NextDoses.Single(d => d.MedicationName == "Tirzepatide").PausedAt.Should().BeNull();
+    }
+
+    private static async Task<VialRecord> StartVialAsync(HttpClient client, string medicationName, decimal amountMg, DateOnly startedOn)
+    {
+        var response = await client.PostAsJsonAsync("/api/vials", new StartVialRequest(medicationName, amountMg, 2m, startedOn));
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<VialRecord>())!;
     }
 }

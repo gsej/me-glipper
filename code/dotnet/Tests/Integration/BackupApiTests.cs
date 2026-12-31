@@ -172,13 +172,15 @@ public class BackupApiTests : IDisposable
         await alice.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(new DateOnly(2025, 4, 1)));
         var active = await StartVialAsync(alice, "Semaglutide", 6m);
         await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(6m, 2m, Started, 6m, "From the pharmacy", "Blue Pep Pen"));
+        await alice.PutAsJsonAsync($"/api/vials/{active.VialId}/ineffective", new UpdateVialIneffectiveRequest(true));
         await StartVialAsync(bob, "Tirzepatide", 10m);
         var backup = await alice.GetFromJsonAsync<Backup>("/api/backup");
         backup!.Vials.Should().HaveCount(3);
         backup.Vials.Should().ContainSingle(v => v.FinishedOn == new DateOnly(2025, 4, 1));
-        backup.Vials.Should().ContainSingle(v => v.Notes == "From the pharmacy" && v.Description == "Blue Pep Pen");
+        backup.Vials.Should().ContainSingle(v => v.Notes == "From the pharmacy" && v.Description == "Blue Pep Pen" && v.Ineffective);
 
-        // Change a vial, then restore the backup: the vials go back to how they were.
+        // Change a vial (and clear the flag), then restore the backup: the vials go back to how they were.
+        await alice.PutAsJsonAsync($"/api/vials/{active.VialId}/ineffective", new UpdateVialIneffectiveRequest(false));
         await alice.PutAsJsonAsync($"/api/vials/{active.VialId}", new UpdateVialRequest(20m, 4m, new DateOnly(2025, 4, 1), 3m));
         var restore = await alice.PostAsJsonAsync("/api/backup/restore", backup);
 

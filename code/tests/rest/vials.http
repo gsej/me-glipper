@@ -32,6 +32,15 @@ X-Api-Key: apikey
     "description": "Blue Pep Pen"
 }
 
+### mark a vial ineffective (its doses are left out of the estimated levels and charts)
+PUT {{baseUrl}}/vials/{{start.response.body.vialId}}/ineffective
+Content-Type: application/json
+X-Api-Key: apikey
+
+{
+    "ineffective": true
+}
+
 ### mark a vial finished
 POST {{baseUrl}}/vials/{{start.response.body.vialId}}/finish
 Content-Type: application/json

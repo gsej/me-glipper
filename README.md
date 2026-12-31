@@ -15,8 +15,11 @@ The app's main pages, swiped between:
 - **Dose History** — every dose recorded. Each dose's notes can be edited, and a dose can be
   deleted.
 - **Current vial** — the user's active vial of the selected medication (amount, liquid, start
-  date, age, description, note and how much is left), plus a dose calculator. A vial is started, corrected
-  and marked finished here. Each dose recorded is taken off the active vial.
+  date, age, description, note, whether it is ineffective and how much is left), plus a dose
+  calculator. A vial is started, corrected and marked finished here. Each dose recorded is taken
+  off the active vial.
+- A vial can be marked **Ineffective** (from the Current vial page or the Vial history page, also
+  for finished vials): doses drawn from it are then left out of the estimated-level charts.
 - **Medication details** — the same medication selection, showing its name, default dosing
   interval and the pharmacokinetic values (half-life, bioavailability, Tmax) from the
   Medications table, plus its chart colour. The user can save a positive whole-day dosing

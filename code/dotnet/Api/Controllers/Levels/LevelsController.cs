@@ -23,17 +23,20 @@ public class LevelsController : ControllerBase
 
     private readonly DoseRepository _doseRepository;
     private readonly MedicationRepository _medicationRepository;
+    private readonly VialRepository _vialRepository;
     private readonly NextDoseService _nextDoseService;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public LevelsController(
         DoseRepository doseRepository,
         MedicationRepository medicationRepository,
+        VialRepository vialRepository,
         NextDoseService nextDoseService,
         IHttpContextAccessor httpContextAccessor)
     {
         _doseRepository = doseRepository;
         _medicationRepository = medicationRepository;
+        _vialRepository = vialRepository;
         _nextDoseService = nextDoseService;
         _httpContextAccessor = httpContextAccessor;
     }
@@ -76,13 +79,19 @@ public class LevelsController : ControllerBase
 
     /// <summary>
     /// The medications the current user has actually dosed (in display order), as calculator
-    /// parameters paired with those doses. Medications with no doses are excluded (no zero rows /
-    /// empty series for untaken medications).
+    /// parameters paired with those doses. Doses drawn from an ineffective vial are left out.
+    /// Medications with no doses are excluded (no zero rows / empty series for untaken
+    /// medications).
     /// </summary>
     private async Task<IReadOnlyList<(DrugParameters Drug, List<DoseInput> Doses)>> GetDosedDrugsAsync()
     {
         var userId = (string)_httpContextAccessor.HttpContext!.Items[ApiKeyAuthFilter.UserIdKeyname]!;
-        var entities = await _doseRepository.GetAllAsync(userId);
+        var ineffectiveVialIds = (await _vialRepository.GetForUserAsync(userId))
+            .Where(v => v.Ineffective)
+            .Select(v => v.VialId)
+            .ToHashSet();
+        var entities = (await _doseRepository.GetAllAsync(userId))
+            .Where(e => e.VialId is not { } vialId || !ineffectiveVialIds.Contains(vialId));
         var medications = await _medicationRepository.GetAllAsync();
 
         return medications

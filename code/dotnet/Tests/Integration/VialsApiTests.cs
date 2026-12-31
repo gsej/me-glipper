@@ -24,6 +24,7 @@ public class VialsApiTests : IDisposable
             await client.GetAsync("/api/vials"),
             await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Semaglutide", 5m, 2m, Started)),
             await client.PutAsJsonAsync($"/api/vials/{id}", new UpdateVialRequest(5m, 2m, Started, 5m)),
+            await client.PutAsJsonAsync($"/api/vials/{id}/ineffective", new UpdateVialIneffectiveRequest(true)),
             await client.PostAsJsonAsync($"/api/vials/{id}/finish", new FinishVialRequest(Finished)),
             await client.PostAsync($"/api/vials/{id}/reopen", null),
         };
@@ -232,6 +233,39 @@ public class VialsApiTests : IDisposable
         start.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         put.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SetIneffective_TogglesTheFlagOnActiveAndFinishedVials_AndABlankBodyIsBadRequest()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+
+        var missing = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}/ineffective", new { });
+        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var set = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}/ineffective", new UpdateVialIneffectiveRequest(true));
+        set.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Ineffective.Should().BeTrue();
+
+        // Finishing the vial keeps the flag, and it can still be cleared.
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+        var clear = await client.PutAsJsonAsync($"/api/vials/{vial.VialId}/ineffective", new UpdateVialIneffectiveRequest(false));
+        clear.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.GetFromJsonAsync<List<VialHistoryRecord>>("/api/vials/history"))!.Single().Vial.Ineffective.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SetIneffective_OnAnotherUsersVial_ReturnsNotFoundAndLeavesItUnchanged()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        var vial = await StartAsync(alice, "Semaglutide", 5m);
+
+        var response = await bob.PutAsJsonAsync($"/api/vials/{vial.VialId}/ineffective", new UpdateVialIneffectiveRequest(true));
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await alice.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().Ineffective.Should().BeFalse();
     }
 
     [Fact]

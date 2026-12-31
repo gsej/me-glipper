@@ -24,6 +24,8 @@ export interface Vial {
   notes: string | null;
   // An optional free-text description to help identify the vial (need not be unique), or null.
   description: string | null;
+  // True when the vial had no effect: doses drawn from it are left out of the charts.
+  ineffective: boolean;
 }
 
 /** A vial's contents, start date and note/description, as entered when starting or correcting it. */
@@ -178,6 +180,13 @@ export class VialService {
   updateVial(vialId: string, correction: VialCorrection): Observable<void> {
     return this.http
       .put<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}`, correction)
+      .pipe(tap(() => this.vialsChangedSubject.next()));
+  }
+
+  /** Marks a vial ineffective (its doses are left out of the charts) or effective again. */
+  setVialIneffective(vialId: string, ineffective: boolean): Observable<void> {
+    return this.http
+      .put<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}/ineffective`, { ineffective })
       .pipe(tap(() => this.vialsChangedSubject.next()));
   }
 

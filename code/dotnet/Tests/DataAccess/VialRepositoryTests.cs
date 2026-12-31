@@ -47,6 +47,7 @@ public class VialRepositoryTests : IDisposable
         vial.RemainingMg.Should().Be(10.5m);
         vial.Notes.Should().BeNull();
         vial.Description.Should().BeNull();
+        vial.Ineffective.Should().BeFalse();
     }
 
     [Fact]
@@ -82,6 +83,24 @@ public class VialRepositoryTests : IDisposable
         await _repository.AddAsync(new VialEntity(Guid.NewGuid(), "alice", TestMedications.TirzepatideId, 10m, 2m, Started, description: "Blue Pep Pen"));
 
         (await _repository.GetAllAsync()).Should().HaveCount(2).And.OnlyContain(v => v.Description == "Blue Pep Pen");
+    }
+
+    [Fact]
+    public async Task SetIneffective_TogglesTheFlagOnly_AndIsScopedToTheOwner()
+    {
+        var vial = new VialEntity(Guid.NewGuid(), "alice", TestMedications.SemaglutideId, 5m, 2m, Started, notes: "From the pharmacy");
+        await _repository.AddAsync(vial);
+
+        (await _repository.SetIneffectiveAsync(vial.VialId, "bob", true)).Should().BeFalse();
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Ineffective.Should().BeFalse();
+
+        (await _repository.SetIneffectiveAsync(vial.VialId, "alice", true)).Should().BeTrue();
+        var updated = await _repository.GetByIdAsync(vial.VialId, "alice");
+        updated!.Ineffective.Should().BeTrue();
+        updated.Notes.Should().Be("From the pharmacy");
+
+        (await _repository.SetIneffectiveAsync(vial.VialId, "alice", false)).Should().BeTrue();
+        (await _repository.GetByIdAsync(vial.VialId, "alice"))!.Ineffective.Should().BeFalse();
     }
 
     [Fact]

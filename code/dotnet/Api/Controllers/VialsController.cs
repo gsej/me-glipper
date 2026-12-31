@@ -207,12 +207,23 @@ public class VialsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Sets whether a vial is ineffective (so its doses are left out of the estimated levels and
+    /// charts). Works on active and finished vials; nothing else about the vial changes.
+    /// </summary>
+    [HttpPut("{vialId:guid}/ineffective")]
+    public async Task<IActionResult> SetIneffective(Guid vialId, [FromBody] UpdateVialIneffectiveRequest request)
+    {
+        var updated = await _vialRepository.SetIneffectiveAsync(vialId, UserId, request.Ineffective!.Value);
+        return updated ? NoContent() : NotFound();
+    }
+
     private ObjectResult ActiveVialConflict(string medicationName) =>
         Conflict($"There is already an active vial of {medicationName}; finish it first.");
 
     internal static VialRecord ToRecord(VialEntity entity) => new(
         entity.VialId, entity.UserId, entity.MedicationName, entity.InitialAmountMg, entity.InitialVolumeMl,
-        entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes, entity.Description);
+        entity.StartedOn, entity.FinishedOn, entity.RemainingMg, entity.Notes, entity.Description, entity.Ineffective);
 
     internal static VialEventRecord ToRecord(VialEventEntity entity) => new(
         entity.VialEventId, entity.VialId, entity.EventType, entity.OccurredAt, entity.DoseId, entity.AmountMg,

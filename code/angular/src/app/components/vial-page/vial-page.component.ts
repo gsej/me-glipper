@@ -283,6 +283,25 @@ export class VialPageComponent implements OnInit {
     }
   }
 
+  /** Mark the active vial ineffective (or effective again): applied straight away, not with Save. */
+  onIneffectiveChange(event: Event): void {
+    const active = this.savedVial;
+    if (!active) {
+      return;
+    }
+    const checkbox = event.target as HTMLInputElement;
+    const ineffective = checkbox.checked;
+    this.vialService.setVialIneffective(active.vialId, ineffective).subscribe({
+      next: () => {
+        this.vials.set(active.medicationName, { ...active, ineffective });
+      },
+      error: (error) => {
+        checkbox.checked = active.ineffective;
+        this.failed('Error updating vial:', error);
+      },
+    });
+  }
+
   /** Mark the active vial finished today, after confirming. */
   onFinish(): void {
     const active = this.savedVial;

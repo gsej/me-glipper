@@ -15,4 +15,5 @@ public record VialRecord(
     DateOnly? FinishedOn = null,
     decimal? RemainingMg = null,
     string? Notes = null,
-    string? Description = null);
+    string? Description = null,
+    bool Ineffective = false);

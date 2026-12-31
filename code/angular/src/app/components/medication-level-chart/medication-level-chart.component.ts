@@ -6,11 +6,12 @@ import {
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, merge, of } from 'rxjs';
 import { DrugLevelChartComponent } from '../drug-level-chart/drug-level-chart.component';
 import { DrugLevelSeries, LevelsService } from '../../services/levels.service';
 import { DoseService } from '../../services/dose.service';
 import { MedicationService } from '../../services/medication.service';
+import { VialService } from '../../services/vial.service';
 
 /**
  * The estimated-level chart for one medication, with its own range buttons, on the Medication
@@ -27,6 +28,7 @@ import { MedicationService } from '../../services/medication.service';
 export class MedicationLevelChartComponent implements OnInit {
   private readonly levelsService = inject(LevelsService);
   private readonly doseService = inject(DoseService);
+  private readonly vialService = inject(VialService);
   private readonly medicationService = inject(MedicationService);
 
   @Input() medicationName = '';
@@ -49,8 +51,10 @@ export class MedicationLevelChartComponent implements OnInit {
   ];
 
   constructor() {
-    // Reload whenever a dose is added or deleted elsewhere in the app.
-    this.doseService.dosesChanged$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+    // Reload whenever a dose is added or deleted, or a vial is marked ineffective or effective.
+    merge(this.doseService.dosesChanged$, this.vialService.vialsChanged$)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
   }
 
   ngOnInit(): void {

@@ -1,7 +1,7 @@
 import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, merge, of } from 'rxjs';
 import {
   DrugLevelChartComponent,
   PLOT_LEFT_PX,
@@ -13,6 +13,7 @@ import {
 } from '../../services/levels.service';
 import { DoseService } from '../../services/dose.service';
 import { MedicationService } from '../../services/medication.service';
+import { VialService } from '../../services/vial.service';
 
 /** A series plus what's needed to order and hide its chart. */
 interface ChartSeries extends DrugLevelSeries {
@@ -36,6 +37,7 @@ interface ChartSeries extends DrugLevelSeries {
 export class DrugLevelsChartsComponent implements OnInit {
   private readonly levelsService = inject(LevelsService);
   private readonly doseService = inject(DoseService);
+  private readonly vialService = inject(VialService);
   private readonly medicationService = inject(MedicationService);
 
   times: string[] = [];
@@ -62,8 +64,10 @@ export class DrugLevelsChartsComponent implements OnInit {
   private colors: Record<string, string> = {};
 
   constructor() {
-    // Reload whenever a dose is added or deleted elsewhere in the app.
-    this.doseService.dosesChanged$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+    // Reload whenever a dose is added or deleted, or a vial is marked ineffective or effective.
+    merge(this.doseService.dosesChanged$, this.vialService.vialsChanged$)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
   }
 
   ngOnInit(): void {

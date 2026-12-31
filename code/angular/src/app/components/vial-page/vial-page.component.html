@@ -164,6 +164,21 @@
           </div>
 
           @if (savedVial) {
+            <label for="vial-ineffective" class="flex items-start gap-2 mt-3 text-sm text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                id="vial-ineffective"
+                [checked]="savedVial.ineffective"
+                (change)="onIneffectiveChange($event)"
+                class="mt-0.5"
+              />
+              <span>
+                Ineffective
+                <span class="block text-xs text-gray-500"
+                  >Doses from this vial are left out of the charts</span
+                >
+              </span>
+            </label>
             <button
               type="button"
               (click)="onFinish()"

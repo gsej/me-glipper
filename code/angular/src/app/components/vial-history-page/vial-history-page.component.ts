@@ -53,6 +53,10 @@ export class VialHistoryPageComponent implements OnInit {
   reopening = false;
   reopenErrorVialId: string | null = null;
 
+  // The vial whose ineffective flag is being saved, and the vial that last failed, if any.
+  settingIneffectiveVialId: string | null = null;
+  ineffectiveErrorVialId: string | null = null;
+
   // The DoseDrawn event to highlight after following a link from the dose history page.
   highlightedDoseId: string | null = null;
 
@@ -153,6 +157,25 @@ export class VialHistoryPageComponent implements OnInit {
         if (error.status === 409) {
           this.load();
         }
+      },
+    });
+  }
+
+  /** Mark a vial ineffective (its doses are left out of the charts) or effective again. */
+  onToggleIneffective(item: VialHistory): void {
+    const { vialId, ineffective } = item.vial;
+    if (this.settingIneffectiveVialId) {
+      return;
+    }
+    this.settingIneffectiveVialId = vialId;
+    this.ineffectiveErrorVialId = null;
+    this.vialService.setVialIneffective(vialId, !ineffective).subscribe({
+      // The list reloads through vialsChanged$.
+      next: () => (this.settingIneffectiveVialId = null),
+      error: (error) => {
+        console.error('Error updating vial:', error);
+        this.settingIneffectiveVialId = null;
+        this.ineffectiveErrorVialId = vialId;
       },
     });
   }

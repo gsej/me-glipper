@@ -187,7 +187,8 @@ public class BackupController : ControllerBase
                 vial.FinishedOn,
                 vial.RemainingMg,
                 vial.Notes,
-                vial.Description));
+                vial.Description,
+                vial.Ineffective));
         }
         foreach (var doseRecord in backup.DoseRecords)
         {

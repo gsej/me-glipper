@@ -8,7 +8,7 @@ public class VialEntity
     }
 
     public VialEntity(Guid vialId, string userId, int medicationId, decimal initialAmountMg, decimal initialVolumeMl, DateOnly startedOn, DateOnly? finishedOn = null,
-        decimal? remainingMg = null, string? notes = null, string? description = null)
+        decimal? remainingMg = null, string? notes = null, string? description = null, bool ineffective = false)
     {
         VialId = vialId;
         UserId = userId;
@@ -21,6 +21,7 @@ public class VialEntity
         RemainingMg = remainingMg ?? initialAmountMg;
         Notes = notes;
         Description = description;
+        Ineffective = ineffective;
     }
 
     public Guid VialId { get; init; }
@@ -61,4 +62,10 @@ public class VialEntity
     /// null. Need not be unique.
     /// </summary>
     public string? Description { get; set; }
+
+    /// <summary>
+    /// True when the vial had no effect: doses drawn from it are left out of the estimated
+    /// levels and charts.
+    /// </summary>
+    public bool Ineffective { get; set; }
 }
