@@ -10,7 +10,8 @@ import {
 /**
  * Works out how much to draw from a vial for a dose: ml = dose mg / (vial mg / vial ml), also
  * shown in U-100 syringe units. It fetches nothing: the host passes in the vial (and the dose
- * to start from), so it can be placed on any page that has a vial to hand.
+ * to start from), so it can be placed on any page that has a vial to hand. The vial's
+ * description is shown so it's clear which vial the draw is for.
  */
 @Component({
   selector: 'app-vial-dose-calculator',

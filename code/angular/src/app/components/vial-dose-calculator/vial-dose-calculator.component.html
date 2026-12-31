@@ -1,5 +1,14 @@
 <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-3">
-  <h3 class="text-base font-semibold text-gray-800 mb-3">Dose calculator</h3>
+  <h3
+    class="text-base font-semibold text-gray-800"
+    [class.mb-3]="!vial?.description"
+    [class.mb-1]="vial?.description"
+  >
+    Dose calculator
+  </h3>
+  @if (vial?.description) {
+    <div class="text-sm text-gray-500 mb-3">Vial: {{ vial!.description }}</div>
+  }
 
   @if (vial && concentrationMgPerMl !== null) {
     <div class="mb-4">

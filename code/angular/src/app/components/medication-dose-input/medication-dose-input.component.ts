@@ -33,8 +33,9 @@ const ENTRY_MODE_STORAGE_KEY = 'dose_entry_mode';
  * The Add dose form for one medication, on the Medication page: the medication is fixed (no
  * dropdown). This is the only place doses are added.
  * The dose amount defaults to the medication's last dose amount, when it has one. If the
- * medication has an active vial, the volume to draw for the entered dose and how much is left
- * in the vial are shown too (saving the dose draws it from that vial).
+ * medication has an active vial, its description is shown (so you know where the dose comes
+ * from), the volume to draw for the entered dose and how much is left in the vial are shown too
+ * (saving the dose draws it from that vial).
  * With an active vial the dose can instead be entered as the volume drawn (ml or U-100 units):
  * the mg saved is worked out from the vial's concentration, to 4 decimal places. The chosen
  * mode is remembered (localStorage); without a vial the form falls back to mg.
