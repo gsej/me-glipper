@@ -49,7 +49,9 @@ The playbook:
    the initial admin user (the DB is **not** copied — the app creates an empty one; restore real data via the API
    out-of-band),
 4. builds and starts the API and the frontend, then waits for `/api/healthz`
-   and the frontend to respond.
+   and the frontend to respond,
+5. trims Docker's build cache to the most recently used 3 GB, so builds don't fill the
+   disk.
 
 On the LAN:
 - API: `http://<container_ip>:5200`

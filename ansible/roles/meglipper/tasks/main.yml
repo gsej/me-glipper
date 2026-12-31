@@ -157,3 +157,13 @@
   retries: 10
   delay: 3
   until: meglipper_web.status == 200
+
+# --- Tidy up ----------------------------------------------------------------
+
+- name: Trim Docker's build cache
+  # Every build adds to it, and Docker never cleared it here. Keeps the most
+  # recently used 3 GB, so unchanged steps (npm ci, dotnet restore) stay quick.
+  community.docker.docker_prune:
+    builder_cache: true
+    builder_cache_all: true
+    builder_cache_keep_storage: 3G
