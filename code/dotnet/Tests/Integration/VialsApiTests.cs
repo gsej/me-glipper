@@ -25,6 +25,7 @@ public class VialsApiTests : IDisposable
             await client.PostAsJsonAsync("/api/vials", new StartVialRequest("Semaglutide", 5m, 2m, Started)),
             await client.PutAsJsonAsync($"/api/vials/{id}", new UpdateVialRequest(5m, 2m, Started, 5m)),
             await client.PostAsJsonAsync($"/api/vials/{id}/finish", new FinishVialRequest(Finished)),
+            await client.PostAsync($"/api/vials/{id}/reopen", null),
         };
 
         responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Unauthorized);
@@ -392,6 +393,83 @@ public class VialsApiTests : IDisposable
         var finish = await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new { });
 
         finish.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Reopen_MakesTheVialActiveAgain_AndLaterDosesDrawFromIt()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+
+        var response = await client.PostAsync($"/api/vials/{vial.VialId}/reopen", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials")).Should().ContainSingle()
+            .Which.Should().Be(vial with { RemainingMg = 4m });
+
+        await client.PostAsJsonAsync("/api/dose", DoseOf("Semaglutide", 1m));
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))!.Single().RemainingMg.Should().Be(3m);
+    }
+
+    [Fact]
+    public async Task Reopen_WhileAnotherVialOfTheMedicationIsActive_ReturnsConflictAndChangesNothing()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var finished = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync($"/api/vials/{finished.VialId}/finish", new FinishVialRequest(Finished));
+        var active = await StartAsync(client, "Semaglutide", 10m);
+
+        var response = await client.PostAsync($"/api/vials/{finished.VialId}/reopen", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.GetFromJsonAsync<List<VialRecord>>("/api/vials"))
+            .Should().ContainSingle(v => v.VialId == active.VialId);
+        var history = await client.GetFromJsonAsync<List<VialHistoryRecord>>("/api/vials/history");
+        var unchanged = history!.Single(h => h.Vial.VialId == finished.VialId);
+        unchanged.Vial.FinishedOn.Should().Be(Finished);
+        unchanged.Events.Select(e => e.EventType).Should().Equal("Started", "Finished");
+    }
+
+    [Fact]
+    public async Task Reopen_IsNotBlockedByAnotherMedicationsOrUsersActiveVial()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        var vial = await StartAsync(alice, "Semaglutide", 5m);
+        await alice.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+        await StartAsync(alice, "Tirzepatide", 10m);
+        await StartAsync(bob, "Semaglutide", 5m);
+
+        var response = await alice.PostAsync($"/api/vials/{vial.VialId}/reopen", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Reopen_AVialThatIsNotFinished_ReturnsConflict()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+
+        var response = await client.PostAsync($"/api/vials/{vial.VialId}/reopen", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Reopen_AnotherUsersVial_ReturnsNotFoundAndLeavesItFinished()
+    {
+        var alice = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var bob = _factory.CreateClientWithKey(ApiTestFactory.BobKey);
+        var vial = await StartAsync(alice, "Semaglutide", 5m);
+        await alice.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+
+        var response = await bob.PostAsync($"/api/vials/{vial.VialId}/reopen", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await alice.GetFromJsonAsync<List<VialRecord>>("/api/vials")).Should().BeEmpty();
     }
 
     [Fact]

@@ -5,8 +5,8 @@ using Microsoft.Data.Sqlite;
 namespace Api.DataAccess;
 
 /// <summary>
-/// Each vial's history: the changes made to it. Events are written (and, for a deleted dose,
-/// deleted) by <see cref="VialRepository"/> and <see cref="DoseRepository"/> in the same
+/// Each vial's history: the changes made to it. Events are written (and, for a deleted dose or
+/// a reopened vial, deleted) by <see cref="VialRepository"/> and <see cref="DoseRepository"/> in the same
 /// transaction as the change (through <see cref="InsertAsync"/>); this class reads them, and
 /// restores and wipes them for backups.
 /// </summary>
@@ -105,6 +105,16 @@ public class VialEventRepository
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM VialEvents WHERE DoseId = $doseId AND EventType = 'DoseDrawn'";
         command.Parameters.AddWithValue("$doseId", doseId.ToString());
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Removes a vial's Finished event on the caller's transaction (when the vial is reopened).</summary>
+    internal static async Task DeleteFinishedAsync(SqliteConnection connection, SqliteTransaction transaction, Guid vialId)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM VialEvents WHERE VialId = $vialId AND EventType = 'Finished'";
+        command.Parameters.AddWithValue("$vialId", vialId.ToString());
         await command.ExecuteNonQueryAsync();
     }
 

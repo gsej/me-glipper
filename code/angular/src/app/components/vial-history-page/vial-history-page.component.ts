@@ -26,7 +26,8 @@ import { DoseService } from '../../services/dose.service';
  * most recently started first. Each card shows the vial's contents, note and how long it has
  * been (or was) in use, and a timeline of the changes made to it (started, each dose drawn,
  * corrections, remaining amount set by hand, finished) with how much was left after each. Active vials are expanded; finished
- * ones are collapsed until tapped. Reloads whenever a vial or dose changes.
+ * ones are collapsed until tapped, and can be reopened (e.g. if finished by mistake) while the
+ * medication has no active vial. Reloads whenever a vial or dose changes.
  */
 @Component({
   selector: 'app-vial-history-page',
@@ -47,6 +48,10 @@ export class VialHistoryPageComponent implements OnInit {
   remaining = new Map<string, (number | null)[]>();
   loaded = false;
   loadError = false;
+
+  // True while a vial is being reopened, and the vial that last failed to reopen, if any.
+  reopening = false;
+  reopenErrorVialId: string | null = null;
 
   // The DoseDrawn event to highlight after following a link from the dose history page.
   highlightedDoseId: string | null = null;
@@ -108,6 +113,48 @@ export class VialHistoryPageComponent implements OnInit {
     } else {
       this.toggled.add(id);
     }
+  }
+
+  /** Whether a medication has an active vial, so none of its finished ones can be reopened. */
+  hasActiveVial(medicationName: string): boolean {
+    return this.history.some(
+      (h) => h.vial.finishedOn === null && h.vial.medicationName === medicationName,
+    );
+  }
+
+  /** Make a finished vial the medication's active one again, after confirming. */
+  onReopen(item: VialHistory): void {
+    const { vialId, medicationName } = item.vial;
+    if (
+      this.reopening ||
+      !confirm(
+        `Reopen this vial of ${medicationName}? It will be your current vial again. Any doses ` +
+          `logged since it was finished won't be taken off it: correct the remaining amount on ` +
+          `the Current vial page if needed.`,
+      )
+    ) {
+      return;
+    }
+
+    this.reopening = true;
+    this.reopenErrorVialId = null;
+    this.vialService.reopenVial(vialId).subscribe({
+      // The list reloads through vialsChanged$. Active vials are open by default, so forget
+      // that this one was opened by hand or it would now be closed.
+      next: () => {
+        this.reopening = false;
+        this.toggled.delete(vialId);
+      },
+      error: (error) => {
+        console.error('Error reopening vial:', error);
+        this.reopening = false;
+        this.reopenErrorVialId = vialId;
+        // 409: the vials were changed elsewhere (e.g. on another device); show them as they are.
+        if (error.status === 409) {
+          this.load();
+        }
+      },
+    });
   }
 
   concentration(item: VialHistory): number {

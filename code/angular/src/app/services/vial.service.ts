@@ -46,7 +46,8 @@ export type VialEventType = 'Started' | 'DoseDrawn' | 'RemainingSet' | 'Correcte
  * One change to a vial. Which of the optional values are set depends on the type: Started and
  * Corrected carry the vial's contents, start date and note (after the change); DoseDrawn the
  * dose (amountMg); RemainingSet the new remaining amount (amountMg); Finished the date.
- * A deleted dose is treated as never taken, so its DoseDrawn event is removed.
+ * A deleted dose is treated as never taken, so its DoseDrawn event is removed; likewise the
+ * Finished event of a reopened vial.
  */
 export interface VialEvent {
   vialEventId: number;
@@ -133,8 +134,8 @@ export function drawUnits(ml: number): number {
 export class VialService {
   private apiUrl: string;
 
-  // Fires after a vial is started, corrected or finished, so other pages showing vial-based
-  // amounts can reload.
+  // Fires after a vial is started, corrected, finished or reopened, so other pages showing
+  // vial-based amounts can reload.
   private vialsChangedSubject = new Subject<void>();
   public vialsChanged$ = this.vialsChangedSubject.asObservable();
 
@@ -179,6 +180,16 @@ export class VialService {
   finishVial(vialId: string, finishedOn: string): Observable<void> {
     return this.http
       .post<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}/finish`, { finishedOn })
+      .pipe(tap(() => this.vialsChangedSubject.next()));
+  }
+
+  /**
+   * Makes a finished vial active again, as if it had never been finished. Fails with 409 if
+   * another vial of the medication is active.
+   */
+  reopenVial(vialId: string): Observable<void> {
+    return this.http
+      .post<void>(`${this.apiUrl}/api/vials/${encodeURIComponent(vialId)}/reopen`, {})
       .pipe(tap(() => this.vialsChangedSubject.next()));
   }
 }

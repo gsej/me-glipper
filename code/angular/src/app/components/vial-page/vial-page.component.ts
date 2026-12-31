@@ -10,7 +10,7 @@ import {
 } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { catchError, forkJoin, map, merge, of } from 'rxjs';
 import { MedicationService } from '../../services/medication.service';
 import { LevelsService } from '../../services/levels.service';
 import {
@@ -93,8 +93,9 @@ export class VialPageComponent implements OnInit {
     this.doseService.doseRecords$
       .pipe(takeUntilDestroyed())
       .subscribe((doses) => (this.doses = doses));
-    // Saving or deleting a dose changes the vial's remaining amount.
-    this.doseService.dosesChanged$
+    // Saving or deleting a dose changes the vial's remaining amount, and a finished vial can be
+    // reopened from the Vial history page.
+    merge(this.doseService.dosesChanged$, this.vialService.vialsChanged$)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.refreshVials());
     this.route.queryParams.pipe(takeUntilDestroyed()).subscribe((params) => {
@@ -334,15 +335,17 @@ export class VialPageComponent implements OnInit {
   }
 
   /**
-   * Reload the active vials after a dose changed a remaining amount. The form follows the
-   * reloaded values unless it has unsaved edits, which are kept.
+   * Reload the active vials after a dose or vial changed. The form follows the reloaded values
+   * unless it has unsaved edits, which are kept as long as they are still for the same vial (so
+   * details entered for a new vial can't be saved over one that was reopened meanwhile).
    */
   private refreshVials(): void {
     this.vialService.getVials().subscribe({
       next: (vials) => {
-        const keepEdits = this.changed;
+        const edited = this.changed;
+        const previousVialId = this.savedVial?.vialId;
         this.vials = new Map(vials.map((v) => [v.medicationName, v]));
-        if (!keepEdits) {
+        if (!edited || this.savedVial?.vialId !== previousVialId) {
           this.form.reset(this.saved);
         }
       },

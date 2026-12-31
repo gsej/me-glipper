@@ -5,7 +5,7 @@ It records GLP-1 doses (when taken, medication, dose in mg, notes) per user, est
 much of each medication remains in the body (charted, with a projection assuming no further
 doses), and shows when the next dose is due. Forked from a weight-tracking app (`me-tracker`).
 
-The app has five pages, swiped between:
+The app's main pages, swiped between:
 
 - **Overview** — the next dose due for each medication being taken, then a chart per
   medication with its current estimated amount. Tapping a next-dose card opens it on the
@@ -14,12 +14,15 @@ The app has five pages, swiped between:
   and a form to add a dose of it.
 - **Dose History** — every dose recorded. Each dose's notes can be edited, and a dose can be
   deleted.
-- **Current vial** — the user's vial of the selected medication (amount, liquid, start date
-  and age), plus a dose calculator.
+- **Current vial** — the user's active vial of the selected medication (amount, liquid, start
+  date, age, note and how much is left), plus a dose calculator. A vial is started, corrected
+  and marked finished here. Each dose recorded is taken off the active vial.
 - **Medication details** — the same medication selection, showing its name, default dosing
   interval and the pharmacokinetic values (half-life, bioavailability, Tmax) from the
   Medications table, plus its chart colour. The user can save a positive whole-day dosing
   interval override or return to the default.
+- **Vial history** — every vial, active and finished, with a timeline of its doses and other
+  changes. A finished vial can be reopened if the medication has no active vial.
 
 Ongoing work and known issues are tracked in `TODO`.
 

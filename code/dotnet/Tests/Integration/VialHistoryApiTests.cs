@@ -63,6 +63,25 @@ public class VialHistoryApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ReopeningAVial_RemovesItsFinishedEvent_AndFinishingAgainRecordsOne()
+    {
+        var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);
+        var vial = await StartAsync(client, "Semaglutide", 5m);
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(Finished));
+
+        await client.PostAsync($"/api/vials/{vial.VialId}/reopen", null);
+
+        (await GetHistoryAsync(client)).Single().Events.Select(e => e.EventType).Should().Equal("Started");
+
+        var finishedAgain = Finished.AddDays(7);
+        await client.PostAsJsonAsync($"/api/vials/{vial.VialId}/finish", new FinishVialRequest(finishedAgain));
+
+        var events = (await GetHistoryAsync(client)).Single().Events;
+        events.Select(e => e.EventType).Should().Equal("Started", "Finished");
+        events[1].FinishedOn.Should().Be(finishedAgain);
+    }
+
+    [Fact]
     public async Task Update_WithNothingChanged_RecordsNothing()
     {
         var client = _factory.CreateClientWithKey(ApiTestFactory.AliceKey);

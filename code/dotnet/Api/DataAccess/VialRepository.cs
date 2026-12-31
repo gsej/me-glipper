@@ -185,6 +185,25 @@ public class VialRepository
         transaction.Commit();
     }
 
+    /// <summary>
+    /// Makes a finished vial active again and removes its Finished event, in one transaction, as
+    /// if it had never been finished. Throws <see cref="SqliteException"/> if the user already has
+    /// an active vial of the same medication (see <see cref="IsActiveVialConflict"/>).
+    /// </summary>
+    public async Task ReopenAsync(Guid vialId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE Vials SET FinishedOn = NULL WHERE VialId = $vialId";
+        command.Parameters.AddWithValue("$vialId", vialId.ToString());
+        await command.ExecuteNonQueryAsync();
+        await VialEventRepository.DeleteFinishedAsync(connection, transaction, vialId);
+        transaction.Commit();
+    }
+
     public async Task HardDeleteAsync(VialEntity entity)
     {
         using var connection = new SqliteConnection(_connectionString);
@@ -195,7 +214,7 @@ public class VialRepository
         await command.ExecuteNonQueryAsync();
     }
 
-    /// <summary>True if the exception is the one-active-vial-per-user-and-medication index rejecting an insert.</summary>
+    /// <summary>True if the exception is the one-active-vial-per-user-and-medication index rejecting an insert or update.</summary>
     public static bool IsActiveVialConflict(SqliteException exception) =>
         exception.SqliteErrorCode == 19 /* SQLITE_CONSTRAINT */ &&
         exception.Message.Contains("Vials.UserId, Vials.MedicationId", StringComparison.Ordinal);

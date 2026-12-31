@@ -174,6 +174,35 @@ public class VialsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Undoes finishing a vial (e.g. one finished by mistake): it is active again, as it was, and
+    /// its Finished event is removed from its history. 409 if it isn't finished, or if the user
+    /// has another active vial of the medication.
+    /// </summary>
+    [HttpPost("{vialId:guid}/reopen")]
+    public async Task<IActionResult> Reopen(Guid vialId)
+    {
+        var entity = await _vialRepository.GetByIdAsync(vialId, UserId);
+        if (entity == null)
+        {
+            return NotFound();
+        }
+        if (entity.FinishedOn == null)
+        {
+            return Conflict("The vial is not finished.");
+        }
+
+        try
+        {
+            await _vialRepository.ReopenAsync(vialId);
+        }
+        catch (SqliteException e) when (VialRepository.IsActiveVialConflict(e))
+        {
+            return ActiveVialConflict(entity.MedicationName);
+        }
+        return NoContent();
+    }
+
     private ObjectResult ActiveVialConflict(string medicationName) =>
         Conflict($"There is already an active vial of {medicationName}; finish it first.");
 

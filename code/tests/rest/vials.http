@@ -38,3 +38,7 @@ X-Api-Key: apikey
 {
     "finishedOn": "2025-04-11"
 }
+
+### reopen a finished vial (409 if it isn't finished, or another vial of the medication is active)
+POST {{baseUrl}}/vials/{{start.response.body.vialId}}/reopen
+X-Api-Key: apikey

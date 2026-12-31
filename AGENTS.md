@@ -168,15 +168,28 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   into an automatic `400`), with empty/whitespace normalised to `NULL` in the
   repository. Set it on create, or edit it later via `PUT /api/dose/{id}`. Use the
   name **`Notes`** consistently (entity/column/request/API/service/UI) — never `Comment`.
-- **Vials** (`Vials` table, `GET /api/vials`, `PUT /api/vials/{medicationName}`): each
-  user's current vial of a medication, as `InitialAmountMg` (medication in it) and
-  `InitialVolumeMl` (liquid it was made up with), both `> 0`, and `StartedOn`. `StartedOn` is
-  a calendar date (`DateOnly`, stored as `yyyy-MM-dd`), not an instant, so the UTC rule
-  below doesn't apply to it; the UI shows the vial's age from it (0 on the start day) and
-  doesn't allow future dates (the API can't tell the user's "today"). At most one per user and
-  medication for now (`UNIQUE (UserId, MedicationId)`, so `PUT` replaces); `VialId` is the key
-  so a vial history can be added later. Part of backup/restore, where the `vials` section is
-  optional so older backups still restore.
+- **Vials** (`Vials` table): a user can have many vials of a medication over time, but at most
+  one active (`FinishedOn IS NULL`), enforced by a partial unique index on
+  `(UserId, MedicationId)`. Each has `InitialAmountMg` (medication in it) and
+  `InitialVolumeMl` (liquid it was made up with), both `> 0`, `RemainingMg`, `StartedOn`,
+  `FinishedOn` and optional `Notes` (same rules as a dose's).
+  - *Endpoints* (`VialsController`): `GET /api/vials` (active ones only), `GET
+    /api/vials/history` (all, with their events), `POST /api/vials` (start; 409 if one is
+    active), and by id `PUT /api/vials/{vialId}` (correct), `POST …/finish` and `POST
+    …/reopen` (undo a finish; 409 if another vial of the medication is active).
+  - *Dates:* `StartedOn` and `FinishedOn` are calendar dates (`DateOnly`, stored as
+    `yyyy-MM-dd`), not instants, so the UTC rule below doesn't apply to them. The UI doesn't
+    allow a future start date (the API can't tell the user's "today").
+  - *Doses:* a new dose is taken off the medication's active vial and linked to it
+    (`Doses.VialId`, null if there was none). `RemainingMg` may go below zero that way, but
+    can't be set below zero by hand. Deleting a dose always puts its amount back, even into a
+    finished vial. Doses logged while no vial was active stay unlinked, also after a reopen.
+  - *History:* `VialEvents` (migration 0010) gets a row per change, written in the same
+    transaction as the change. An undo deletes the row rather than adding one: deleting a dose
+    removes its `DoseDrawn` event, reopening a vial its `Finished` event. The remaining amount
+    after each event isn't stored; the frontend works it out (`remainingAfterEachEvent`).
+  - *Backups:* the `vials` and `vialEvents` sections are optional, so older backups still
+    restore.
 - **Schema changes are DbUp migrations** — numbered SQL scripts in `Api/Migrations/`
   (`0002_AddSomething.sql`, …), embedded in the assembly and run in filename order on
   startup by `DataAccess.DatabaseMigrator` (also in the integration and repository
