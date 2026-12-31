@@ -25,6 +25,7 @@ import { MePageComponent } from './components/me-page/me-page.component';
 import { ActAsComponent } from './components/act-as/act-as.component';
 import { CurrentUserService, MeDetails } from './services/current-user.service';
 import { ActAsService } from './services/act-as.service';
+import { AuthService } from './services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -73,7 +74,7 @@ export class AppComponent implements AfterViewInit {
   pageNames: string[] = AppComponent.userPageNames;
 
   // Set from /api/me. While acting as a managed user these describe that user (never an
-  // admin), and realUserId is the key's own user.
+  // admin), and realUserId is the user who is signed in.
   currentUser: MeDetails | null = null;
   currentUserId = '';
   isAdmin = false;
@@ -89,6 +90,7 @@ export class AppComponent implements AfterViewInit {
     healthService: HealthService,
     currentUserService: CurrentUserService,
     private actAsService: ActAsService,
+    public auth: AuthService,
     private router: Router,
     private route: ActivatedRoute,
   ) {
@@ -116,9 +118,19 @@ export class AppComponent implements AfterViewInit {
         if (error.status === 403 && actAsService.get()) {
           actAsService.switchTo(null);
         }
-        // Otherwise no key yet, or the API is unreachable: just the normal pages.
+        // Otherwise not signed in (see showSignIn), or the API is unreachable: just the normal pages.
       },
     });
+  }
+
+  /** The API refused us and signing in can fix it: covers the pages, but not π. */
+  get showSignIn(): boolean {
+    return this.auth.canSignIn && this.auth.signedOut();
+  }
+
+  /** The API sends the browser back to /?signin=failed when a sign-in doesn't work. */
+  get signInFailed(): boolean {
+    return this.route.snapshot.queryParamMap.get('signin') === 'failed';
   }
 
   stopActingAs() {

@@ -45,6 +45,22 @@ public class ApiKeyTests
     }
 
     [Fact]
+    public void ApiKeyStore_IgnoresBlankKeys()
+    {
+        // Not a duplicate key either: these users just have none.
+        var store = new ApiKeyStore(ConfigWithApiKeys(
+            """[{"UserId":"alice","Key":"alice-key"},{"UserId":"bob","Key":""},{"UserId":"carol","Key":"  "},{"UserId":"dave"}]"""));
+
+        store.Keys.Should().Equal(new ApiKey("alice", "alice-key"));
+    }
+
+    [Fact]
+    public void ApiKeyStore_WithNoKeysAtAll_IsAllowed()
+    {
+        new ApiKeyStore(ConfigWithApiKeys("[]")).Keys.Should().BeEmpty();
+    }
+
+    [Fact]
     public void ApiKeyStore_WithMissingConfig_Throws()
     {
         var act = () => new ApiKeyStore(ConfigWithApiKeys(null));

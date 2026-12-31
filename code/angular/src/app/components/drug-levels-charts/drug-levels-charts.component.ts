@@ -89,7 +89,7 @@ export class DrugLevelsChartsComponent implements OnInit {
         console.error('Error fetching level series:', error);
         this.error =
           error.status === 401
-            ? 'Error: 401 - API key must be supplied'
+            ? "You're not signed in."
             : `Error: ${error.status || 'Unknown'}`;
         this.isLoading = false;
       },

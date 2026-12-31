@@ -56,6 +56,24 @@ so it only matters for a new database, or one where every admin has been removed
 restart then restores it). In local development `appsettings.Development.json` makes
 `ApiUser` the initial admin.
 
+## Signing in
+
+Users sign in through Keycloak (the `hosted-keycloak` repo, realm `gsej`), shared with
+me-logger and later me-tracker, so signing in to one app covers them all. The API runs the OpenID
+Connect exchange (`Api/OidcLogin.cs`) and gives the browser an HttpOnly session cookie, which
+lasts 30 days and is renewed with use. The keys that encrypt it are in `keys/` beside the
+database.
+
+At their first sign-in a Keycloak user is linked to the app user with the same name, or a new
+user is created. After that the link is by Keycloak's permanent ID, so a rename there is
+harmless. Signing out also ends the Keycloak session. Disabling someone in Keycloak doesn't end
+a session they already have here.
+
+**API keys** are for scripts (such as the backup scripts) and local development, in the
+`X-API-Key` header; the deployed app doesn't use them. A key gives everything its user can do and
+doesn't expire. It takes precedence over a session. Users don't need one: a user with no entry in
+`me-glipper.apikeys`, or a blank key, can only sign in. Sign-in is off unless `Oidc__Authority` is set, which `docker-compose.yml` does.
+
 ## Secrets
 
 No secrets are stored in this repo or as files on the control machine. The deploy
@@ -65,7 +83,8 @@ KeePassXC up is covered in the `osinstall` repo: `linux/arch/common/keepassxc.md
 
 | KeePassXC entry (`homelab` group) | What | Used by |
 |---|---|---|
-| `me-glipper.apikeys` | API keys as JSON, one object per user, e.g. `[{"UserId":"gsej","Key":"…"}, …]`. Each user's key must be unique or the API won't start. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
+| `me-glipper.apikeys` | API keys as JSON, one object per user, e.g. `[{"UserId":"gsej","Key":"…"}, …]`. Only for users whose scripts need one; a blank key counts as none. Each key must be unique or the API won't start. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
+| `me-glipper.oidc.client-secret` | This app's client secret in Keycloak. `hosted-keycloak`'s `realm/` sets the same value on the client. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
 | `me-glipper.vapid.private` | Web Push (VAPID) private key, base64url. Its public half is `meglipper_vapid_public_key` in `ansible/roles/meglipper/defaults/main.yml`. Changing the pair breaks every device's reminders until they are turned on again. | `deploy.sh` → `/opt/me-glipper-data/.env` on the box |
 | `me-glipper.deploy-key` | SSH deploy private key, as an attachment loaded into the agent. The public half is committed as `ansible/secrets/deploy_key.pub`. | Ansible (SSH); Terraform injects the public key |
 | `proxmox-m900.root.password` | Proxmox `root@pam` password | `infra/plan-m900.sh`, `infra/apply-m900.sh` |

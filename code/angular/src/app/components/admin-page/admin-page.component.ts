@@ -25,7 +25,7 @@ interface UserRow {
  * The admin page (only shown to admins): every user with an admin checkbox, saved per user,
  * their dosing interval for each medication (a positive whole-day override, or the default), and
  * which users they manage (saved straight away).
- * Users can't be created here; they appear once they have used the app with their API key.
+ * Users can't be created here; they appear once they have signed in, or used an API key.
  */
 @Component({
   selector: 'app-admin-page',

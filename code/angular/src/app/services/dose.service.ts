@@ -69,7 +69,7 @@ export class DoseService {
         console.error('Error fetching doses:', error);
         this.errorSubject.next(
           error.status === 401
-            ? 'Error: 401 - API key must be supplied'
+            ? "You're not signed in."
             : `Error: ${error.status || 'Unknown'}`,
         );
         this.isLoadingSubject.next(false);

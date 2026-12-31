@@ -52,6 +52,26 @@
       }
     </div>
 
+    @if (showSignIn) {
+      <!-- Covers the pages but not the footer, so π still shows the versions. -->
+      <div
+        class="absolute inset-x-0 top-0 bottom-12 z-10 flex flex-col items-center justify-center gap-4 bg-white px-4"
+        data-no-page-swipe
+      >
+        <h1 class="text-xl font-bold text-blue-500">me-glipper</h1>
+        @if (signInFailed) {
+          <p class="text-center text-sm text-red-600" role="alert">Signing in didn't work. Please try again.</p>
+        }
+        <button
+          type="button"
+          class="rounded bg-blue-500 px-6 py-2 font-medium text-white hover:bg-blue-600"
+          (click)="auth.signIn()"
+        >
+          Sign in
+        </button>
+      </div>
+    }
+
     <div class="flex justify-center h-12 w-full absolute bottom-0">
       <div class="flex items-center h-full">
         @for (_ of [].constructor(totalPages); track _; let i = $index) {
@@ -88,6 +108,7 @@
           [uiHash]="gitHash"
           [apiHash]="apiGitHash"
           [swaggerUrl]="swaggerUrl"
+          [signedInAs]="realUserId"
         ></app-pi>
       </div>
     </div>

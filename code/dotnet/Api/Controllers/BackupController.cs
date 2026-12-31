@@ -42,7 +42,7 @@ public class BackupController : ControllerBase
     public async Task<Backup> GetBackup()
     {
         var users = (await _userRepository.GetAllAsync())
-            .Select(entity => new User(entity.UserId, entity.IsAdmin, entity.ReminderTime));
+            .Select(entity => new User(entity.UserId, entity.IsAdmin, entity.ReminderTime, entity.OidcSubject));
 
         var doseRecords = (await _doseRepository.GetAllAsync())
             .Select(entity => new DoseRecord(
@@ -117,8 +117,9 @@ public class BackupController : ControllerBase
             return BadRequest($"Vial events refer to vials or doses not in the backup: {string.Join(", ", danglingEvents)}.");
 
         // Backups from before admins existed have no isAdmin; those users keep their current flag.
-        var currentAdminFlags = (await _userRepository.GetAllAsync())
-            .ToDictionary(entity => entity.UserId, entity => entity.IsAdmin);
+        var currentUsers = (await _userRepository.GetAllAsync()).ToDictionary(entity => entity.UserId);
+        // The same goes for the link to their Keycloak user, unless the backup gives that to someone else.
+        var backupSubjects = backup.Users.Select(user => user.oidcSubject).ToHashSet();
         // Likewise, a backup from before "manages" existed keeps the current relationships.
         var manages = backup.Manages ?? await _userRepository.GetManagesAsync();
         // Push subscriptions are per device and not in backups, and deleting the users below
@@ -149,12 +150,15 @@ public class BackupController : ControllerBase
 
         foreach (var user in backup.Users)
         {
-            var isAdmin = user.isAdmin ?? currentAdminFlags.GetValueOrDefault(user.UserId);
+            var current = currentUsers.GetValueOrDefault(user.UserId);
+            var isAdmin = user.isAdmin ?? current?.IsAdmin ?? false;
+            var subject = user.oidcSubject
+                          ?? (backupSubjects.Contains(current?.OidcSubject) ? null : current?.OidcSubject);
             // An unreadable reminder time falls back to the default rather than failing the restore.
             var reminderTime = Push.ReminderSettings.TryParseTime(user.ReminderTime, out var time)
                 ? Push.ReminderSettings.FormatTime(time)
                 : null;
-            await _userRepository.AddAsync(new UserEntity(user.UserId, isAdmin) { ReminderTime = reminderTime });
+            await _userRepository.AddAsync(new UserEntity(user.UserId, isAdmin, subject) { ReminderTime = reminderTime });
         }
         // Only relationships between users in the restored set; a self-relationship is meaningless.
         var restoredUserIds = backup.Users.Select(user => user.UserId).ToHashSet();

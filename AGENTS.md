@@ -90,10 +90,23 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   /api/medications` includes the current user's override as `dosingIntervalDays`. Next-dose
   calculations use the override when non-null, otherwise the default. The optional
   `userMedications` backup section preserves these settings (including explicit nulls).
-- **API-key auth** via the `X-API-Key` header (`ApiKeyAuthFilter`); keys come from
-  the `ApiKeys` config value. Every request is scoped to the key's `UserId`.
+- **Auth** (`ApiKeyAuthFilter`): an `X-API-Key` header if one is sent (keys come from the
+  `ApiKeys` config value), otherwise the session cookie from a Keycloak sign-in
+  (`OidcLogin.cs`, `AuthController`). Every request is scoped to the caller's `UserId`.
+  Keys are for scripts and local dev; a blank key, in config or in a request, is no key.
+  Sign-in is only on when `Oidc:Authority` is set, so not in local dev; the frontend offers it
+  only when it shares the API's origin (`AuthService.canSignIn`), and otherwise sends the
+  `apikey` from `appsettings.json` (`api.interceptor.ts`).
+- **Sign-in routes** are all under `/api/auth/`, because the proxy sends only `/api/*` to the
+  API. `ngsw-config.json` must keep `!/api/**` in `navigationUrls`, or the service worker answers
+  the login link with the cached app. The callback URLs carry `?ngsw-bypass=1` so it stays out of
+  them altogether: on Android it answered Keycloak's POST with a 504. The URLs allowed in
+  `hosted-keycloak`'s `realm/main.tf` must match exactly.
+- **Users and Keycloak**: `Users.OidcSubject` (migration 0015) is the token's `sub`, set at the
+  first sign-in by matching the username (`UserRepository.LinkOidcSubjectAsync`). Backups include
+  it; older ones without it keep the current links.
 - **Users and admins.** A `Users` row (`UserId`, `IsAdmin`) is created the first time a
-  key's user authenticates. `GET /api/me` returns the caller. Admins also get
+  user authenticates. `GET /api/me` returns the caller. Admins also get
   `GET /api/users` and `PUT /api/users/{userId}` (the admin flag; `AdminFilter` answers 403
   to anyone else); an admin can't remove their own admin flag. The first admin comes from
   `Admin__InitialUser`, applied at startup after the migrations, only while no user is an
@@ -101,7 +114,7 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   current flags. Everyone gets the `me` page (`components/me-page/`): their own details,
   their dosing intervals (read-only) and "Reminders on this device" (see Web Push reminders
   below). Admins also get an 8th page after it, `admin` (`components/admin-page/`).
-  Users can't be created from the UI; that still needs an API key in config. Same design
+  Users can't be created from the UI; that needs a Keycloak user or an API key in config. Same design
   as me-tracker. `GET /api/backup` and `POST /api/backup/restore` are admin-only too.
 - **"Manages" relationships** (`Manages` table, migration 0012: `ManagerUserId`,
   `ManagedUserId`, cascading on user delete) are set by an admin on the Users page via
@@ -110,9 +123,9 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
   Backups include them; older backups without `manages` keep the current relationships, and
   a restore drops pairs whose users aren't in the backup.
 - **Acting as a managed user.** An `X-Act-As: <userId>` header makes `ApiKeyAuthFilter` set
-  `Items["UserId"]` to that user (and `Items["RealUserId"]` to the key's user) if the key's user
+  `Items["UserId"]` to that user (and `Items["RealUserId"]` to the caller) if the caller
   manages them; otherwise 403. So every endpoint works as the managed user, read and write.
-  Only the key's own relationships count (no chains), and `AdminFilter` refuses all admin
+  Only the caller's own relationships count (no chains), and `AdminFilter` refuses all admin
   endpoints while `RealUserId` is set. `/api/me` adds `realUserId` (null unless acting as
   someone) and `canActAs` (the real user's managed users). Frontend: `ActAsService` keeps
   `act_as` in localStorage and reloads on switch; the interceptor sends the header; a people

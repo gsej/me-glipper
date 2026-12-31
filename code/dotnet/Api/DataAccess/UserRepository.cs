@@ -21,7 +21,7 @@ namespace Api.DataAccess
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime FROM Users ORDER BY UserId";
+            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime, OidcSubject FROM Users ORDER BY UserId";
 
             var results = new List<UserEntity>();
             using var reader = await command.ExecuteReaderAsync();
@@ -37,7 +37,7 @@ namespace Api.DataAccess
             using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime FROM Users WHERE UserId = $userId";
+            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime, OidcSubject FROM Users WHERE UserId = $userId";
             command.Parameters.AddWithValue("$userId", userId);
 
             using var reader = await command.ExecuteReaderAsync();
@@ -46,6 +46,44 @@ namespace Api.DataAccess
                 return ReadUserEntity(reader);
             }
             return null;
+        }
+
+        /// <summary>The user linked to this Keycloak user, or null.</summary>
+        public async Task<UserEntity?> GetByOidcSubjectAsync(string subject)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "SELECT UserId, IsAdmin, ReminderTime, OidcSubject FROM Users WHERE OidcSubject = $subject";
+            command.Parameters.AddWithValue("$subject", subject);
+
+            using var reader = await command.ExecuteReaderAsync();
+            return await reader.ReadAsync() ? ReadUserEntity(reader) : null;
+        }
+
+        /// <summary>
+        /// Finds the user for someone who has just signed in through Keycloak, and returns their
+        /// UserId. A Keycloak user already linked keeps their user, whatever their username is now.
+        /// Otherwise links them to the user named <paramref name="username"/>, creating it if there
+        /// is none. Returns null if that user is linked to a different Keycloak user.
+        /// </summary>
+        public async Task<string?> LinkOidcSubjectAsync(string subject, string username)
+        {
+            if (await GetByOidcSubjectAsync(subject) is { } linked)
+                return linked.UserId;
+
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            var command = connection.CreateCommand();
+            // One statement, so two first sign-ins at once can't both link the same user.
+            command.CommandText = """
+                INSERT INTO Users (UserId, OidcSubject) VALUES ($userId, $subject)
+                ON CONFLICT (UserId) DO UPDATE SET OidcSubject = excluded.OidcSubject
+                WHERE OidcSubject IS NULL OR OidcSubject = excluded.OidcSubject
+                """;
+            command.Parameters.AddWithValue("$userId", username);
+            command.Parameters.AddWithValue("$subject", subject);
+            return await command.ExecuteNonQueryAsync() == 1 ? username : null;
         }
 
         /// <summary>
@@ -69,10 +107,11 @@ namespace Api.DataAccess
             await connection.OpenAsync();
             var command = connection.CreateCommand();
             command.CommandText =
-                "INSERT INTO Users (UserId, IsAdmin, ReminderTime) VALUES ($userId, $isAdmin, $reminderTime)";
+                "INSERT INTO Users (UserId, IsAdmin, ReminderTime, OidcSubject) VALUES ($userId, $isAdmin, $reminderTime, $oidcSubject)";
             command.Parameters.AddWithValue("$userId", entity.UserId);
             command.Parameters.AddWithValue("$isAdmin", entity.IsAdmin ? 1 : 0);
             command.Parameters.AddWithValue("$reminderTime", (object?)entity.ReminderTime ?? DBNull.Value);
+            command.Parameters.AddWithValue("$oidcSubject", (object?)entity.OidcSubject ?? DBNull.Value);
             await command.ExecuteNonQueryAsync();
         }
 
@@ -132,7 +171,7 @@ namespace Api.DataAccess
         }
 
         private static UserEntity ReadUserEntity(SqliteDataReader reader) =>
-            new(reader.GetString(0), reader.GetInt64(1) != 0)
+            new(reader.GetString(0), reader.GetInt64(1) != 0, reader.IsDBNull(3) ? null : reader.GetString(3))
             {
                 ReminderTime = reader.IsDBNull(2) ? null : reader.GetString(2),
             };

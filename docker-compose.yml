@@ -16,11 +16,18 @@ services:
     ports:
       - "5200:8080"
     env_file:
-      # API keys — delivered by Ansible, on the container rootfs (not the mount).
+      # API keys and the OIDC client secret — delivered by Ansible, on the container rootfs (not the mount).
       - /opt/me-glipper-data/.env
     environment:
       - ASPNETCORE_URLS=http://+:8080
       - SqliteConnectionString=Data Source=/app/database/me-glipper.db
+      # Sign-in through Keycloak (hosted-keycloak); see OidcLogin.cs.
+      - Oidc__Authority=https://auth.gsej.co.uk/realms/gsej
+      - Oidc__ClientId=me-glipper
+      # hosted-caddy, the only address whose X-Forwarded-* headers are believed.
+      - Oidc__TrustedProxy=192.168.1.227
+      # On the persistent mount, so a redeploy doesn't sign everyone out.
+      - Oidc__KeysPath=/app/database/keys
     volumes:
       # Dedicated persistent mount (Terraform). The DB lives here and survives
       # Docker container rebuilds (not destroying the LXC); seeded empty by the app, real data restored via the

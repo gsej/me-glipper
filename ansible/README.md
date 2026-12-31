@@ -71,8 +71,8 @@ deploy it's empty — restore a recent backup via the API restore endpoint.
 
 ## Secrets
 
-The API keys and the SSH deploy key come from KeePassXC; see
+The API keys, the OIDC client secret, the VAPID private key and the SSH deploy key come from KeePassXC; see
 [Secrets](../README.md#secrets) in the top-level README. Run the playbook through
-`../deploy.sh`, which reads the API keys and passes them in as `MEGLIPPER_API_KEYS`;
-the playbook stops with a clear message if that's missing. The `.env` task uses
-`no_log`, so the keys never appear in the output.
+`../deploy.sh`, which reads the secrets and passes them in as `MEGLIPPER_*` variables;
+the playbook stops with a clear message if one is missing. The `.env` task uses
+`no_log`, so they never appear in the output.

@@ -45,6 +45,19 @@ public class UserApiTests : IDisposable
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task Me_WithABlankApiKey_IsUnauthorized_EvenWhenAUserHasABlankKey(string key)
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("X-API-Key", key);
+
+        var response = await client.GetAsync("/api/me");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Me_WithNoInitialAdminSetting_NobodyIsAdmin()
     {

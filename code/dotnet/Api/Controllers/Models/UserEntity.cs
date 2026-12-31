@@ -6,10 +6,11 @@ public class UserEntity
     {
     }
 
-    public UserEntity(string userId, bool isAdmin = false)
+    public UserEntity(string userId, bool isAdmin = false, string? oidcSubject = null)
     {
         UserId = userId;
         IsAdmin = isAdmin;
+        OidcSubject = oidcSubject;
     }
 
     public string UserId { get; init; } = null!;
@@ -19,4 +20,7 @@ public class UserEntity
 
     /// <summary>The user's daily reminder time ("HH:mm"), or null for the default (see ReminderSettings).</summary>
     public string? ReminderTime { get; init; }
+
+    /// <summary>Their permanent ID in Keycloak; null until they first sign in there.</summary>
+    public string? OidcSubject { get; init; }
 }

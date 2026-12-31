@@ -3,22 +3,18 @@ import {
   Component,
   HostListener,
   Input,
-  OnInit,
   inject,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { ApiKeyService } from '../../services/api-key.service';
+import { AuthService } from '../../services/auth.service';
 
 const GITHUB_URL = 'https://github.com/gsej/me-glipper';
 
 /**
- * A small π button that opens a settings modal: the API key, the UI and API git hashes, and
- * links to the API's Swagger page and the GitHub repo. The modal opens by itself on startup
- * when no API key is stored, since π is the only way to enter one.
+ * A small π button that opens a settings modal: who is signed in, the UI and API git hashes, and
+ * links to the API's Swagger page and the GitHub repo.
  */
 @Component({
   selector: 'app-pi',
-  imports: [FormsModule],
   template: `
     <button
       type="button"
@@ -58,16 +54,16 @@ const GITHUB_URL = 'https://github.com/gsej/me-glipper';
             </button>
           </div>
 
-          <label for="pi-api-key" class="mb-1 block text-sm text-gray-500">API key</label>
-          <input
-            id="pi-api-key"
-            type="text"
-            [(ngModel)]="apiKey"
-            (change)="saveApiKey()"
-            placeholder="Enter API key"
-            autocomplete="off"
-            class="mb-4 w-full rounded border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none"
-          />
+          @if (signedInAs) {
+            <div class="mb-4 flex items-center justify-between gap-2 text-sm">
+              <span class="text-gray-500">
+                Signed in as <span class="font-medium text-gray-800">{{ signedInAs }}</span>
+              </span>
+              @if (canSignIn) {
+                <button type="button" class="text-blue-500" (click)="signOut()">Sign out</button>
+              }
+            </div>
+          }
 
           <dl class="mb-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt class="text-gray-500">UI</dt>
@@ -99,25 +95,19 @@ const GITHUB_URL = 'https://github.com/gsej/me-glipper';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PiComponent implements OnInit {
-  private readonly apiKeyService = inject(ApiKeyService);
+export class PiComponent {
+  private readonly authService = inject(AuthService);
 
   @Input() uiHash = '';
   @Input() apiHash = '';
   @Input() swaggerUrl = '';
+  /** The caller's own user id, or '' when not signed in. */
+  @Input() signedInAs = '';
   readonly githubUrl = GITHUB_URL;
-  apiKey = '';
+  readonly canSignIn = this.authService.canSignIn;
   isOpen = false;
 
-  ngOnInit() {
-    // No key stored: open straight away, as this is the only place to enter one.
-    if (!this.apiKeyService.get()) {
-      this.open();
-    }
-  }
-
   open() {
-    this.apiKey = this.apiKeyService.get() ?? '';
     this.isOpen = true;
   }
 
@@ -125,8 +115,8 @@ export class PiComponent implements OnInit {
     this.isOpen = false;
   }
 
-  saveApiKey() {
-    this.apiKeyService.set(this.apiKey);
+  signOut() {
+    this.authService.signOut();
   }
 
   @HostListener('document:keydown.escape')

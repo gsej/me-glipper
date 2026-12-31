@@ -92,7 +92,7 @@ import { ActAsService } from '../../services/act-as.service';
 export class ActAsComponent {
   private readonly actAsService = inject(ActAsService);
 
-  /** The API key's own user. */
+  /** The user who is signed in. */
   @Input() realUserId = '';
   /** The users realUserId manages. */
   @Input() canActAs: string[] = [];

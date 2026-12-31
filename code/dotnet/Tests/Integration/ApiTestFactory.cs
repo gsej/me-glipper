@@ -20,8 +20,9 @@ public class ApiTestFactory : WebApplicationFactory<Program>
     public const string AliceUserId = "alice";
     public const string BobUserId = "bob";
 
+    // carol has no key, so can only sign in.
     private const string ApiKeys =
-        """[{"UserId":"alice","Key":"alice-key"},{"UserId":"bob","Key":"bob-key"}]""";
+        """[{"UserId":"alice","Key":"alice-key"},{"UserId":"bob","Key":"bob-key"},{"UserId":"carol","Key":""}]""";
 
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"me-glipper-tests-{Guid.NewGuid():N}.db");
