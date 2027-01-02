@@ -22,6 +22,11 @@ import {
 import { DoseService, DoseRecord } from '../../services/dose.service';
 import { VialDoseCalculatorComponent } from '../vial-dose-calculator/vial-dose-calculator.component';
 
+/** How the remaining amount is entered: in mg, or as a volume converted to mg. */
+export type RemainingEntryMode = 'mg' | 'ml';
+
+const REMAINING_MODE_STORAGE_KEY = 'vial_remaining_entry_mode';
+
 /** The values the form holds: null when an input is blank. */
 interface VialValues {
   initialAmountMg: number | null;
@@ -41,7 +46,7 @@ interface VialValues {
  * medication it was made up with (mg), in how much liquid (ml), the date it was started,
  * (read-only) its age in days, an optional description to help identify it and an optional note
  * (e.g. where it came from). With no active vial, the form starts one; with one, its values
- * and how much is left (reduced by each dose, editable e.g. after a spillage) can be corrected
+ * and how much is left (reduced by each dose, editable in mg or ml e.g. after a spillage) can be corrected
  * and saved (or reset to the saved values), and it can be marked finished,
  * leaving the medication with no active vial until the next is started.
  * Like the Medication page, the selection follows the URL's `medication` query parameter, so
@@ -73,12 +78,19 @@ export class VialPageComponent implements OnInit {
   saving = false;
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** The unit the remaining amount is entered in (remembered); the other is read-only. */
+  remainingMode: RemainingEntryMode = this.loadRemainingMode();
+
+  readonly remainingModes: RemainingEntryMode[] = ['mg', 'ml'];
+
   form = this.fb.group({
     initialAmountMg: this.fb.control<number | null>(null, [Validators.required, Validators.min(0.001)]),
     initialVolumeMl: this.fb.control<number | null>(null, [Validators.required, Validators.min(0.001)]),
     startedOn: this.fb.control<string | null>(null, [Validators.required, notAfterToday]),
     // Required only with an active vial (see remainingInvalid).
     remainingMg: this.fb.control<number | null>(null, [Validators.min(0)]),
+    // The same amount as a volume: never saved, only converted to and from remainingMg.
+    remainingMl: this.fb.control<number | null>(null),
     notes: this.fb.control<string | null>(null, [Validators.maxLength(200)]),
     description: this.fb.control<string | null>(null, [Validators.maxLength(200)]),
   });
@@ -94,6 +106,7 @@ export class VialPageComponent implements OnInit {
   private doses: DoseRecord[] = [];
 
   constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.syncRemaining());
     this.doseService.doseRecords$
       .pipe(takeUntilDestroyed())
       .subscribe((doses) => (this.doses = doses));
@@ -154,23 +167,57 @@ export class VialPageComponent implements OnInit {
     return remaining === null || remaining < 0;
   }
 
+  /** Choose whether the remaining amount is entered in mg or ml. Leaves both amounts as they are. */
+  setRemainingMode(mode: RemainingEntryMode): void {
+    if (mode === this.remainingMode) {
+      return;
+    }
+    this.remainingMode = mode;
+    // The mg now holds any typed ml, so the ml follows the mg again until more is typed.
+    this.form.controls.remainingMl.markAsPristine();
+    try {
+      localStorage.setItem(REMAINING_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Not remembered, but still usable.
+    }
+  }
+
   /**
-   * The remaining amount in ml, at the concentration in the form (so it follows edits before
-   * they are saved), or null when it can't be worked out.
+   * Keep the remaining mg and ml in step, at the concentration in the form (so they follow edits
+   * before they are saved). The mg is worked out from the ml only once the user has typed an ml,
+   * so the ml's rounding never shifts the saved mg. Blank when it can't be worked out.
    */
-  get remainingMlText(): string | null {
+  private syncRemaining(): void {
+    const { remainingMg, remainingMl } = this.form.controls;
+    const concentration = this.formConcentration;
+    if (this.remainingMode === 'ml' && remainingMl.dirty) {
+      const ml = toNumber(remainingMl.value);
+      const mg = ml === null || concentration === null ? null : Number((ml * concentration).toFixed(4));
+      remainingMg.setValue(mg, { emitEvent: false });
+    } else {
+      const mg = toNumber(remainingMg.value);
+      const ml = mg === null || concentration === null ? null : Number((mg / concentration).toFixed(2));
+      remainingMl.setValue(ml, { emitEvent: false });
+    }
+  }
+
+  /** The concentration (mg/ml) of the contents in the form, or null when it can't be worked out. */
+  private get formConcentration(): number | null {
     const value = this.form.getRawValue();
-    const amountMg = toNumber(value.initialAmountMg);
-    const volumeMl = toNumber(value.initialVolumeMl);
-    const remainingMg = toNumber(value.remainingMg);
-    if (amountMg === null || volumeMl === null || remainingMg === null || !(amountMg > 0) || !(volumeMl > 0)) {
+    const initialAmountMg = toNumber(value.initialAmountMg);
+    const initialVolumeMl = toNumber(value.initialVolumeMl);
+    if (initialAmountMg === null || initialVolumeMl === null || !(initialAmountMg > 0) || !(initialVolumeMl > 0)) {
       return null;
     }
-    const concentration = vialConcentrationMgPerMl({
-      initialAmountMg: amountMg,
-      initialVolumeMl: volumeMl,
-    });
-    return `${(remainingMg / concentration).toFixed(2)} ml`;
+    return vialConcentrationMgPerMl({ initialAmountMg, initialVolumeMl });
+  }
+
+  private loadRemainingMode(): RemainingEntryMode {
+    try {
+      return localStorage.getItem(REMAINING_MODE_STORAGE_KEY) === 'ml' ? 'ml' : 'mg';
+    } catch {
+      return 'mg';
+    }
   }
 
   /** Today's local date, yyyy-MM-dd: the latest start date allowed. */

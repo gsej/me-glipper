@@ -189,6 +189,8 @@ The service worker is off in `ng serve`, so the banner never shows in local dev.
     (`Doses.VialId`, null if there was none). `RemainingMg` may go below zero that way, but
     can't be set below zero by hand. Deleting a dose always puts its amount back, even into a
     finished vial. Doses logged while no vial was active stay unlinked, also after a reopen.
+  - *Remaining amount:* the Current vial page takes it in mg or ml (a remembered choice), but
+    it is always sent and stored as mg; the page converts at the vial's concentration.
   - *History:* `VialEvents` (migration 0010) gets a row per change, written in the same
     transaction as the change. An undo deletes the row rather than adding one: deleting a dose
     removes its `DoseDrawn` event, reopening a vial its `Finished` event. The remaining amount

@@ -110,6 +110,30 @@
           </div>
 
           @if (savedVial) {
+            <!-- Remaining amount: entered in mg or ml, with the other worked out from it -->
+            <div class="mb-1 flex justify-end">
+              <div
+                class="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs"
+                role="group"
+                aria-label="Enter remaining amount in"
+              >
+                @for (m of remainingModes; track m) {
+                  <button
+                    type="button"
+                    (click)="setRemainingMode(m)"
+                    [attr.aria-pressed]="remainingMode === m"
+                    [ngClass]="
+                      remainingMode === m
+                        ? 'bg-blue-500 text-white'
+                        : 'bg-white text-gray-600 hover:bg-gray-100'
+                    "
+                    class="px-2 py-1 border-l border-gray-300 first:border-l-0"
+                  >
+                    {{ m }}
+                  </button>
+                }
+              </div>
+            </div>
             <div class="mb-4 grid grid-cols-2 gap-3">
               <div>
                 <label for="vial-remainingMg" class="block text-sm font-medium text-gray-700 mb-1"
@@ -119,7 +143,14 @@
                   type="number"
                   id="vial-remainingMg"
                   formControlName="remainingMg"
-                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
+                  [readonly]="remainingMode !== 'mg'"
+                  [tabindex]="remainingMode === 'mg' ? 0 : -1"
+                  [ngClass]="
+                    remainingMode === 'mg'
+                      ? 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                      : 'border-gray-200 bg-gray-50 text-gray-700'
+                  "
+                  class="w-full px-3 py-2 border rounded-md text-center focus:outline-none"
                   step="any"
                   min="0"
                   inputmode="decimal"
@@ -130,12 +161,20 @@
                   >Remaining (ml)</label
                 >
                 <input
-                  type="text"
+                  type="number"
                   id="vial-remainingMl"
-                  readonly
-                  tabindex="-1"
-                  [value]="remainingMlText ?? ''"
-                  class="w-full px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-gray-700 text-center focus:outline-none"
+                  formControlName="remainingMl"
+                  [readonly]="remainingMode !== 'ml'"
+                  [tabindex]="remainingMode === 'ml' ? 0 : -1"
+                  [ngClass]="
+                    remainingMode === 'ml'
+                      ? 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                      : 'border-gray-200 bg-gray-50 text-gray-700'
+                  "
+                  class="w-full px-3 py-2 border rounded-md text-center focus:outline-none"
+                  step="0.01"
+                  min="0"
+                  inputmode="decimal"
                 />
               </div>
             </div>
